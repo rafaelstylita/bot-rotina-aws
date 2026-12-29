@@ -1,0 +1,117 @@
+"""O contrato do banco implementado em SQLite. Todo o SQL do projeto fica aqui."""
+
+import sqlite3
+from datetime import date, datetime, time
+from pathlib import Path
+
+from rotina.modelos import Habito, Item, Tarefa
+
+# AUTOINCREMENT garante que o número de um item apagado nunca seja reutilizado.
+_TABELAS = """
+CREATE TABLE IF NOT EXISTS itens (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo         TEXT NOT NULL CHECK (tipo IN ('habito', 'tarefa')),
+    nome         TEXT NOT NULL,
+    virada       TEXT,
+    data         TEXT,
+    concluida_em TEXT
+);
+CREATE TABLE IF NOT EXISTS conclusoes (
+    habito_id INTEGER NOT NULL,
+    dia       TEXT NOT NULL,
+    PRIMARY KEY (habito_id, dia)
+);
+"""
+
+
+class RepositorioSQLite:
+    def __init__(self, caminho: str | Path):
+        self._con = sqlite3.connect(caminho)
+        self._con.row_factory = sqlite3.Row
+        self._con.executescript(_TABELAS)
+
+    def fechar(self) -> None:
+        self._con.close()
+
+    def criar_habito(self, nome: str, virada: time) -> Habito:
+        with self._con:
+            cursor = self._con.execute(
+                "INSERT INTO itens (tipo, nome, virada) VALUES ('habito', ?, ?)",
+                (nome, virada.isoformat()),
+            )
+        return Habito(cursor.lastrowid, nome, virada)
+
+    def criar_tarefa(self, nome: str, data: date | None) -> Tarefa:
+        with self._con:
+            cursor = self._con.execute(
+                "INSERT INTO itens (tipo, nome, data) VALUES ('tarefa', ?, ?)",
+                (nome, _para_texto(data)),
+            )
+        return Tarefa(cursor.lastrowid, nome, data)
+
+    def buscar(self, item_id: int) -> Item | None:
+        linha = self._con.execute("SELECT * FROM itens WHERE id = ?", (item_id,)).fetchone()
+        return _para_item(linha) if linha else None
+
+    def listar_habitos(self) -> list[Habito]:
+        linhas = self._con.execute("SELECT * FROM itens WHERE tipo = 'habito' ORDER BY id")
+        return [_para_item(linha) for linha in linhas]
+
+    def listar_tarefas_abertas(self) -> list[Tarefa]:
+        linhas = self._con.execute(
+            "SELECT * FROM itens WHERE tipo = 'tarefa' AND concluida_em IS NULL ORDER BY id"
+        )
+        return [_para_item(linha) for linha in linhas]
+
+    def salvar(self, item: Item) -> None:
+        with self._con:
+            if isinstance(item, Habito):
+                self._con.execute(
+                    "UPDATE itens SET nome = ?, virada = ? WHERE id = ?",
+                    (item.nome, item.virada.isoformat(), item.id),
+                )
+            else:
+                self._con.execute(
+                    "UPDATE itens SET nome = ?, data = ?, concluida_em = ? WHERE id = ?",
+                    (item.nome, _para_texto(item.data), _para_texto(item.concluida_em), item.id),
+                )
+
+    def apagar(self, item_id: int) -> None:
+        with self._con:
+            self._con.execute("DELETE FROM conclusoes WHERE habito_id = ?", (item_id,))
+            self._con.execute("DELETE FROM itens WHERE id = ?", (item_id,))
+
+    def conclusoes(self, habito_id: int) -> set[date]:
+        linhas = self._con.execute(
+            "SELECT dia FROM conclusoes WHERE habito_id = ?", (habito_id,)
+        )
+        return {date.fromisoformat(linha["dia"]) for linha in linhas}
+
+    def marcar(self, habito_id: int, dia: date) -> None:
+        with self._con:
+            self._con.execute(
+                "INSERT OR IGNORE INTO conclusoes (habito_id, dia) VALUES (?, ?)",
+                (habito_id, dia.isoformat()),
+            )
+
+    def desmarcar(self, habito_id: int, dia: date) -> None:
+        with self._con:
+            self._con.execute(
+                "DELETE FROM conclusoes WHERE habito_id = ? AND dia = ?",
+                (habito_id, dia.isoformat()),
+            )
+
+
+def _para_texto(valor: date | datetime | None) -> str | None:
+    return valor.isoformat() if valor else None
+
+
+def _para_item(linha: sqlite3.Row) -> Item:
+    if linha["tipo"] == "habito":
+        return Habito(linha["id"], linha["nome"], time.fromisoformat(linha["virada"]))
+    return Tarefa(
+        linha["id"],
+        linha["nome"],
+        date.fromisoformat(linha["data"]) if linha["data"] else None,
+        datetime.fromisoformat(linha["concluida_em"]) if linha["concluida_em"] else None,
+    )

@@ -1,0 +1,66 @@
+import pytest
+
+from rotina.comandos import AJUDA, responder
+from tests.apoio import em
+
+
+@pytest.fixture
+def enviar(rotina):
+    return lambda texto, agora=em(28): responder(texto, rotina, agora)
+
+
+def test_texto_livre_vira_tarefa(enviar):
+    assert enviar("pagar boleto sexta") == "Tarefa criada: [1] pagar boleto (sexta, 01/01)"
+
+
+def test_lista_de_hoje(enviar):
+    enviar("/habito AWS 21h")
+    enviar("/concluir 1", em(28, 15))
+    enviar("pagar boleto hoje")
+    assert enviar("/hoje", em(29, 21)) == (
+        "Hoje, terça, 29/12\n\n"
+        "Hábitos\n[1] AWS (sequência: 0 dias, já conta para quarta, 30/12)\n\n"
+        "Tarefas\n[2] pagar boleto (atrasada, era segunda, 28/12)"
+    )
+
+
+def test_todas_mostra_habito_feito_e_tarefa_futura(enviar):
+    enviar("/habito Duolingo")
+    enviar("/concluir 1")
+    enviar("reunião sexta")
+    resposta = enviar("/todas")
+    assert "[1] Duolingo (sequência: 1 dia, feito)" in resposta
+    assert "[2] reunião (sexta, 01/01)" in resposta
+    assert enviar("/hoje") == "Hoje, segunda, 28/12: nada pendente."
+
+
+def test_concluir_desfazer_editar_e_apagar(enviar):
+    enviar("/habito AWS 21h")
+    assert enviar("/concluir 1", em(28, 21)) == (
+        "Feito: [1] AWS, contando para terça, 29/12. Sequência: 1 dia."
+    )
+    assert "Sequência: 0 dias" in enviar("/desfazer 1", em(28, 22))
+    assert enviar("/editar 1 AWS Builder") == "Editado: [1] AWS Builder (vira às 21:00)"
+    assert enviar("/apagar 1") == "Apagado: [1] AWS Builder (vira às 21:00)"
+    assert enviar("/todas") == "Nenhum hábito nem tarefa aberta."
+
+
+@pytest.mark.parametrize(
+    "texto", ["/concluir", "/concluir abc", "/concluir -1", "/apagar 1 2", "/editar", "/concluir " + "9" * 30]
+)
+def test_numero_invalido(enviar, texto):
+    assert enviar(texto) == "Diga o número do item. Ex.: /concluir 3"
+
+
+def test_outros_erros_viram_mensagem(enviar):
+    enviar("comprar leite")
+    assert "Não achei o item 99" in enviar("/concluir 99")
+    assert "Faltou o novo texto" in enviar("/editar 1")
+    assert "Faltou o nome" in enviar("/habito")
+    assert "Horário inválido" in enviar("/habito AWS 25h")
+    assert "Faltou dizer qual é a tarefa" in enviar("amanhã")
+    assert "Não conheço o comando /xyz" in enviar("/xyz")
+
+
+def test_ajuda(enviar):
+    assert enviar("/ajuda") == enviar("  ") == AJUDA
