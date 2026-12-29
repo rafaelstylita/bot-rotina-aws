@@ -20,6 +20,8 @@ Escreva qualquer texto para criar uma tarefa. Ex.: pagar boleto sexta
 /desfazer N - desfaz a conclusão do item N
 /editar N TEXTO - muda o nome, a data ou a virada. Ex.: /editar 3 amanhã
 /editar N sem data - tira a data da tarefa
+/juntar N N - dois hábitos passam a dividir a mesma sequência
+/separar N - o hábito volta a ter sequência própria
 /apagar N - apaga o item N de vez
 /ajuda - mostra esta ajuda"""
 
@@ -70,6 +72,13 @@ def _executar(texto: str, rotina: Rotina, agora: datetime, ajuda: str) -> str:
             return "Editado: " + descrever(
                 rotina.editar(_ler_numero(numero), novo_texto, agora)
             )
+        case "/juntar":
+            numero, _, outro = resto.partition(" ")
+            situacao = rotina.juntar(_ler_numero(numero), _ler_numero(outro.strip()), agora)
+            return f"Agora dividem a sequência: {_dias(situacao.sequencia)}."
+        case "/separar":
+            situacao = rotina.separar(_ler_numero(resto), agora)
+            return f"Sequência própria: {_dias(situacao.sequencia)}."
         case "/apagar":
             return "Apagado: " + descrever(rotina.apagar(_ler_numero(resto)))
         case "/ajuda" | "/start":

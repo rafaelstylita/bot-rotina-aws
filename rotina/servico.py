@@ -141,6 +141,24 @@ class Rotina:
             replace(item, nome=nome, data=None if sem_data else data or item.data)
         )
 
+    def juntar(self, item_id: int, outro_id: int, agora: datetime) -> SituacaoHabito:
+        """Faz dois hábitos dividirem a sequência: fazer um dos dois já mantém o dia."""
+        if item_id == outro_id:
+            raise ErroRotina("Diga dois hábitos diferentes. Ex.: /juntar 2 3")
+        habito, outro = self._buscar_habito(item_id), self._buscar_habito(outro_id)
+        grupo = habito.grupo or habito.id
+        juntos = [habito, outro]
+        if outro.grupo and outro.grupo != grupo:
+            juntos += [h for h in self._repo.listar_habitos() if h.grupo == outro.grupo]
+        for item in juntos:
+            self._salvar(replace(item, grupo=grupo))
+        return self._situacao(self._buscar_habito(item_id), agora)
+
+    def separar(self, item_id: int, agora: datetime) -> SituacaoHabito:
+        """O hábito volta a contar só os próprios dias."""
+        habito = self._salvar(replace(self._buscar_habito(item_id), grupo=None))
+        return self._situacao(habito, agora)
+
     def apagar(self, item_id: int) -> Item:
         item = self._buscar(item_id)
         self._repo.apagar(item_id)
@@ -152,6 +170,12 @@ class Rotina:
             raise ErroRotina(f"Não achei o item {item_id}. Veja os números em /todas.")
         return item
 
+    def _buscar_habito(self, item_id: int) -> Habito:
+        item = self._buscar(item_id)
+        if not isinstance(item, Habito):
+            raise ErroRotina(f'"{item.nome}" é uma tarefa. Só hábitos têm sequência.')
+        return item
+
     def _salvar(self, item: Item) -> Item:
         self._repo.salvar(item)
         return item
@@ -160,5 +184,17 @@ class Rotina:
         dia = dia_do_habito(agora, habito.virada)
         conclusoes = self._repo.conclusoes(habito.id)
         return SituacaoHabito(
-            habito, dia, dia in conclusoes, calcular_sequencia(conclusoes, dia)
+            habito,
+            dia,
+            dia in conclusoes,
+            calcular_sequencia(conclusoes | self._conclusoes_do_grupo(habito), dia),
         )
+
+    def _conclusoes_do_grupo(self, habito: Habito) -> set[date]:
+        if habito.grupo is None:
+            return set()
+        outros = [
+            h for h in self._repo.listar_habitos()
+            if h.grupo == habito.grupo and h.id != habito.id
+        ]
+        return set().union(*(self._repo.conclusoes(h.id) for h in outros))

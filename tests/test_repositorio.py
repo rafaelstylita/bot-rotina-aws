@@ -1,3 +1,4 @@
+import sqlite3
 from dataclasses import replace
 from datetime import date, time
 
@@ -80,3 +81,17 @@ def test_migrar_mantem_numeros_e_sequencias(repo_sqlite, repo_dynamodb):
     with pytest.raises(ValueError, match="já tem itens"):
         migrar(repo_sqlite, repo_dynamodb)
     assert repo_dynamodb.criar_tarefa("nova", None).id == 4
+
+
+def test_banco_antigo_ganha_a_coluna_de_grupo(tmp_path):
+    caminho = tmp_path / "antigo.db"
+    antigo = sqlite3.connect(caminho)
+    antigo.executescript(
+        "CREATE TABLE itens (id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, nome TEXT,"
+        " virada TEXT, data TEXT, concluida_em TEXT);"
+        "INSERT INTO itens (tipo, nome, virada) VALUES ('habito', 'Duolingo', '00:00:00');"
+    )
+    antigo.close()
+    repo = RepositorioSQLite(caminho)
+    assert repo.listar_habitos()[0].grupo is None
+    repo.fechar()

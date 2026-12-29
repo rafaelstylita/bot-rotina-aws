@@ -135,3 +135,29 @@ def test_nome_obrigatorio(rotina):
         rotina.criar_tarefa("amanhã", em(28))
     with pytest.raises(ErroRotina):
         rotina.criar_habito("21h")
+
+
+def test_habitos_juntos_dividem_a_sequencia_mas_nao_a_pendencia(rotina):
+    a, b = rotina.criar_habito("Espanhol"), rotina.criar_habito("Inglês")
+    rotina.concluir(a.id, em(26))
+    rotina.concluir(b.id, em(27))
+    assert rotina.juntar(a.id, b.id, em(28)).sequencia == 2
+    rotina.concluir(b.id, em(28))
+    lista = rotina.todas(em(28)).habitos
+    assert [(s.sequencia, s.feito) for s in lista] == [(3, False), (3, True)]
+    assert nomes(rotina.pendentes(em(28))) == ["Espanhol"]
+    rotina.editar(a.id, "Español", em(28))
+    assert rotina.todas(em(28)).habitos[0].sequencia == 3
+    assert rotina.separar(a.id, em(28)).sequencia == 0
+
+
+def test_juntar_grupos_leva_todos_e_recusa_o_que_nao_faz_sentido(rotina):
+    ids = [rotina.criar_habito(nome).id for nome in "abcd"]
+    tarefa = rotina.criar_tarefa("leite", em(28))
+    rotina.juntar(ids[0], ids[1], em(28))
+    rotina.juntar(ids[2], ids[3], em(28))
+    rotina.juntar(ids[1], ids[2], em(28))
+    assert {s.habito.grupo for s in rotina.todas(em(28)).habitos} == {ids[0]}
+    for par in ((ids[0], ids[0]), (ids[0], tarefa.id), (ids[0], 99)):
+        with pytest.raises(ErroRotina):
+            rotina.juntar(*par, em(28))

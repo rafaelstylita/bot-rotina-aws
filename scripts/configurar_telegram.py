@@ -28,6 +28,8 @@ COMANDOS = {
     "concluir": "Conclui um item: /concluir 3",
     "desfazer": "Desfaz a conclusão: /desfazer 3",
     "editar": "Muda um item: /editar 3 amanhã",
+    "juntar": "Dois hábitos dividem a sequência: /juntar 2 3",
+    "separar": "O hábito volta a ter sequência própria: /separar 3",
     "apagar": "Apaga um item de vez: /apagar 3",
     "ajuda": "Mostra a ajuda",
 }

@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS itens (
     nome         TEXT NOT NULL,
     virada       TEXT,
     data         TEXT,
-    concluida_em TEXT
+    concluida_em TEXT,
+    grupo        INTEGER
 );
 CREATE TABLE IF NOT EXISTS conclusoes (
     habito_id INTEGER NOT NULL,
@@ -29,6 +30,9 @@ class RepositorioSQLite:
         self._con = sqlite3.connect(caminho)
         self._con.row_factory = sqlite3.Row
         self._con.executescript(_TABELAS)
+        colunas = {linha["name"] for linha in self._con.execute("PRAGMA table_info(itens)")}
+        if "grupo" not in colunas:  # Banco criado antes de existirem grupos.
+            self._con.execute("ALTER TABLE itens ADD COLUMN grupo INTEGER")
 
     def fechar(self) -> None:
         self._con.close()
@@ -78,8 +82,8 @@ class RepositorioSQLite:
         with self._con:
             if isinstance(item, Habito):
                 self._con.execute(
-                    "UPDATE itens SET nome = ?, virada = ? WHERE id = ?",
-                    (item.nome, item.virada.isoformat(), item.id),
+                    "UPDATE itens SET nome = ?, virada = ?, grupo = ? WHERE id = ?",
+                    (item.nome, item.virada.isoformat(), item.grupo, item.id),
                 )
             else:
                 self._con.execute(
@@ -119,7 +123,7 @@ def _para_texto(valor: date | datetime | None) -> str | None:
 
 def _para_item(linha: sqlite3.Row) -> Item:
     if linha["tipo"] == "habito":
-        return Habito(linha["id"], linha["nome"], time.fromisoformat(linha["virada"]))
+        return Habito(linha["id"], linha["nome"], time.fromisoformat(linha["virada"]), linha["grupo"])
     return Tarefa(
         linha["id"],
         linha["nome"],

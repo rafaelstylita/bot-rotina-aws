@@ -13,6 +13,8 @@ class Habito:
     id: int
     nome: str
     virada: time = time(0)
+    # Hábitos com o mesmo grupo dividem a sequência. O valor é o número de um deles.
+    grupo: int | None = None
 
 
 @dataclass(frozen=True)

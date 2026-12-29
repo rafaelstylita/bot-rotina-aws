@@ -135,7 +135,10 @@ def _chave_conclusao(habito_id: int, dia: date) -> dict:
 def _para_registro(item: Item) -> dict:
     registro = {**_chave(item.id), "nome": item.nome}
     if isinstance(item, Habito):
-        return {**registro, "tipo": "habito", "virada": item.virada.isoformat()}
+        registro |= {"tipo": "habito", "virada": item.virada.isoformat()}
+        if item.grupo:
+            registro["grupo"] = item.grupo
+        return registro
     registro["tipo"] = "tarefa"
     if item.data:
         registro["data"] = item.data.isoformat()
@@ -147,7 +150,8 @@ def _para_registro(item: Item) -> dict:
 def _para_item(registro: dict) -> Item:
     item_id, nome = int(registro["sk"]), registro["nome"]
     if registro["tipo"] == "habito":
-        return Habito(item_id, nome, time.fromisoformat(registro["virada"]))
+        grupo = int(registro["grupo"]) if "grupo" in registro else None
+        return Habito(item_id, nome, time.fromisoformat(registro["virada"]), grupo)
     data, concluida_em = registro.get("data"), registro.get("concluida_em")
     return Tarefa(
         item_id,

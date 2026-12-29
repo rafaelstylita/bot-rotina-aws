@@ -78,3 +78,12 @@ def test_so_texto_livre_passa_pelo_interprete(rotina):
     assert responder("já fiz", rotina, em(28), interpretar) == "IA: já fiz"
     assert "nada pendente" in responder("/hoje", rotina, em(28), interpretar)
     assert "Escreva do seu jeito" in responder("/start", rotina, em(28), interpretar)
+
+
+def test_juntar_e_separar(enviar):
+    enviar("/habito Espanhol")
+    enviar("/habito Inglês")
+    enviar("/concluir 1")
+    assert enviar("/juntar 2 1") == "Agora dividem a sequência: 1 dia."
+    assert enviar("/separar 2") == "Sequência própria: 0 dias."
+    assert "Diga o número" in enviar("/juntar 2")
