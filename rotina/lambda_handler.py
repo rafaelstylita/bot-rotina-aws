@@ -14,6 +14,7 @@ from botocore.config import Config
 from rotina.avisos import PRIMEIRO_AVISO, montar_aviso
 from rotina.comandos import (
     Resposta,
+    confirmar,
     dia_curto,
     mostrar_conclusao,
     mostrar_lista,
@@ -24,7 +25,13 @@ from rotina.ia import InterpreteBedrock
 from rotina.modelos import ErroRotina
 from rotina.repositorio_dynamodb import RepositorioDynamoDB
 from rotina.servico import Rotina
-from rotina.telegram import ErroTelegram, Telegram, ler_botao, montar_botoes
+from rotina.telegram import (
+    ErroTelegram,
+    Telegram,
+    ler_botao,
+    montar_botoes,
+    montar_botoes_de_apagar,
+)
 
 logging.getLogger().setLevel(logging.INFO)
 
@@ -86,13 +93,17 @@ class Bot:
             resposta = responder(mensagem["text"], self._rotina, agora, self._interpretar)
         else:
             resposta = Resposta("Por enquanto só entendo texto. Veja /ajuda.")
-        botoes = montar_botoes(resposta.lista) if resposta.lista else None
-        self._telegram.enviar(self._dono, resposta.texto, botoes)
+        botoes = montar_botoes(resposta.lista) if resposta.lista else []
+        botoes += montar_botoes_de_apagar(resposta.apagar)
+        self._telegram.enviar(self._dono, resposta.texto, botoes or None)
 
     def _tratar_botao(self, clique: dict, agora: datetime) -> None:
         try:
-            numero, dia = ler_botao(clique.get("data", ""))
-            texto = mostrar_conclusao(self._rotina.concluir(numero, agora, dia))
+            acao, numero, dia = ler_botao(clique.get("data", ""))
+            if acao == "apagar":
+                texto = confirmar("🗑️ Apagado", self._rotina.apagar(numero))
+            else:
+                texto = mostrar_conclusao(self._rotina.concluir(numero, agora, dia))
         except ErroRotina as erro:
             texto = str(erro)
         except ValueError:

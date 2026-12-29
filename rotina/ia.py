@@ -45,6 +45,8 @@ Escolha a ferramenta certa para o pedido. Não converse e não invente itens.
 - Hábito se repete todo dia. Tarefa é feita uma vez só.
 - Só crie um hábito se a pessoa disser que é um hábito, ou algo de todo dia.
 - "estudar inglês hoje" é uma tarefa com data de hoje, não um hábito.
+- Para apagar, remover ou cancelar algo, use apagar; não liste. Se houver itens iguais
+  e ela quiser apagar só um, escolha o de maior número.
 - Se ela corrigir o tipo ("não é hábito, é tarefa"), use virar_tarefa ou virar_habito.
 - Se ela corrigir algo sem dizer de qual item fala, é o item mais recente.
 - Se a pessoa disser que já fez algo da lista, conclua o item. Não crie outro.
@@ -99,7 +101,10 @@ _FERRAMENTAS = [
         data=_DATA,
     ),
     _ferramenta("listar_tudo", "Mostra todos os itens, de todos os dias", []),
-    _ferramenta("apagar", "A pessoa quer apagar um item", ["numero"], numero=_NUMERO),
+    _ferramenta(
+        "apagar", "Apaga, remove, exclui ou cancela um item da lista", ["numero"],
+        numero=_NUMERO,
+    ),
 ]
 
 
@@ -132,11 +137,14 @@ class InterpreteBedrock:
         acoes = [bloco["toolUse"] for bloco in blocos if "toolUse" in bloco]
         if not acoes or len(acoes) > _LIMITE_DE_ACOES:
             return Resposta(_NAO_ENTENDI)
+        if sum(acao["name"] in ("virar_tarefa", "virar_habito") for acao in acoes) > 1:
+            return Resposta("De qual item você fala? Diga o número. Ex.: o 3 é uma tarefa")
         respostas = [como_resposta(_tentar(acao, texto, rotina, agora)) for acao in acoes]
         listas = [resposta.lista for resposta in respostas if resposta.lista]
         return Resposta(
             "\n\n".join(resposta.texto for resposta in respostas),
             listas[-1] if listas else None,
+            tuple(item for resposta in respostas for item in resposta.apagar),
         )
 
 
@@ -186,7 +194,13 @@ def _executar(
         case "listar_tudo":
             return responder("/todas", rotina, agora)
         case "apagar":
-            return f"Eu não apago por texto livre. Se quiser mesmo, use /apagar {_numero(dados)}."
+            # A IA pode errar o item e apagar não tem volta: quem confirma é a pessoa.
+            item = rotina.buscar(_numero(dados))
+            return Resposta(
+                confirmar("🗑️ Apagar este item?", item)
+                + f"\n\nToque no botão para confirmar ou use /apagar {item.id}.",
+                apagar=(item,),
+            )
         case _:
             return _NAO_ENTENDI
 

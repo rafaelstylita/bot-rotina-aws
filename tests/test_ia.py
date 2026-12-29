@@ -143,3 +143,10 @@ def test_corrige_o_tipo_do_item(pedir, rotina):
     rotina.criar_habito("estudar inglês")
     assert "Agora é uma tarefa" in pedir(("virar_tarefa", {"numero": 1}))[0]
     assert "Agora é um hábito" in pedir(("virar_habito", {"numero": 1}))[0]
+
+
+def test_troca_de_tipo_so_um_item_por_vez(pedir, rotina, repo):
+    habitos = [rotina.criar_habito(nome) for nome in ("Espanhol", "Inglês")]
+    resposta = pedir(("virar_tarefa", {"numero": 1}), ("virar_tarefa", {"numero": 2}))[0]
+    assert "De qual item" in resposta
+    assert repo.listar_habitos() == habitos

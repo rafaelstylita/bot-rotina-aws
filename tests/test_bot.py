@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from rotina.comandos import Resposta
 from rotina.formato import sem_formato
 from rotina.lambda_handler import Bot
 from rotina.servico import Rotina
@@ -160,3 +161,17 @@ def test_outras_respostas_nao_tem_botao(c):
     c.mensagem("/tarefa boleto hoje")
     c.mensagem("/todas")
     assert [botoes for _, botoes in c.telegram.enviados] == [None, None, None]
+
+
+def test_apagar_por_texto_livre_so_depois_do_botao(c):
+    tarefa = c.rotina.criar_tarefa("comprar pão", em(28))
+    c.bot._interpretar = lambda *_: Resposta("Apagar?", apagar=(tarefa,))
+    c.mensagem("apague a compra do pão")
+    botoes = c.telegram.enviados[-1][1]
+    assert botoes[0][0]["callback_data"] == "apagar:1"
+    assert c.rotina.todas(em(28)).tarefas == [tarefa]
+    c.clique("apagar:1", botoes, em(28))
+    assert "🗑️ Apagado\n1. comprar pão" in c.textos[-1]
+    assert c.rotina.todas(em(28)).tarefas == []
+    c.clique("apagar:1", botoes, em(28))
+    assert "Não achei o item 1" in c.textos[-1]

@@ -10,6 +10,7 @@ from rotina.datas import (
     extrair_data,
     extrair_virada,
     limpar,
+    mesmo_nome,
 )
 from rotina.modelos import ErroRotina, Habito, Item, Tarefa
 from rotina.repositorio import Repositorio
@@ -39,23 +40,34 @@ class Rotina:
         nome, data = extrair_data(texto, data_local(agora))
         if not nome:
             raise ErroRotina("Faltou dizer qual é a tarefa. Ex.: pagar boleto amanhã")
-        return self._repo.criar_tarefa(nome, data)
+        return self.criar_tarefa_com_data(nome, data)
 
     def criar_tarefa_com_data(self, nome: str, data: date | None) -> Tarefa:
         """Cria a tarefa quando o nome e a data já chegam separados."""
         if not limpar(nome):
             raise ErroRotina("Faltou dizer qual é a tarefa.")
+        for tarefa in self._repo.listar_tarefas_abertas():
+            if tarefa.data == data and mesmo_nome(tarefa.nome, nome):
+                raise ErroRotina(
+                    f'Você já tem "{tarefa.nome}" para esse dia: é o item {tarefa.id}. '
+                    "Não criei outra."
+                )
         return self._repo.criar_tarefa(limpar(nome), data)
 
     def criar_habito(self, texto: str) -> Habito:
         nome, virada = extrair_virada(texto)
         if not nome:
             raise ErroRotina("Faltou o nome do hábito. Ex.: /habito Duolingo inglês")
-        return self._repo.criar_habito(nome, virada or time(0))
+        return self.criar_habito_com_virada(nome, virada)
 
     def criar_habito_com_virada(self, nome: str, virada: time | None) -> Habito:
         if not limpar(nome):
             raise ErroRotina("Faltou o nome do hábito.")
+        for habito in self._repo.listar_habitos():
+            if mesmo_nome(habito.nome, nome):
+                raise ErroRotina(
+                    f'Você já tem o hábito "{habito.nome}": é o item {habito.id}. Não criei outro.'
+                )
         return self._repo.criar_habito(limpar(nome), virada or time(0))
 
     def pendentes(self, agora: datetime) -> Lista:
@@ -187,6 +199,9 @@ class Rotina:
         """O hábito volta a contar só os próprios dias."""
         habito = self._salvar(replace(self._buscar_habito(item_id), grupo=None))
         return self._situacao(habito, agora)
+
+    def buscar(self, item_id: int) -> Item:
+        return self._buscar(item_id)
 
     def apagar(self, item_id: int) -> Item:
         item = self._buscar(item_id)

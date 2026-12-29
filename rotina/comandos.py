@@ -15,6 +15,8 @@ class Resposta:
     texto: str
     # Itens da resposta que dá para concluir com um toque, onde houver botões.
     lista: Lista | None = None
+    # Itens que só serão apagados se a pessoa confirmar.
+    apagar: tuple[Item, ...] = ()
 
 
 Interprete = Callable[[str, Rotina, datetime], Resposta]

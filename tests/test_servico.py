@@ -188,3 +188,16 @@ def test_habito_com_historico_nao_vira_tarefa(rotina, repo):
     with pytest.raises(ErroRotina, match="seriam perdidos"):
         rotina.virar_tarefa(habito.id, em(28))
     assert repo.listar_habitos() == [habito]
+
+
+def test_nao_cria_item_repetido(rotina):
+    rotina.criar_tarefa("Comprar pão quinta", em(28))
+    rotina.criar_habito("Duolingo inglês")
+    with pytest.raises(ErroRotina, match="é o item 1"):
+        rotina.criar_tarefa_com_data("comprar  PÃO", date(2026, 12, 31))
+    with pytest.raises(ErroRotina, match="é o item 2"):
+        rotina.criar_habito("duolingo ingles 21h")
+    rotina.criar_tarefa("comprar pão sexta", em(28))
+    rotina.concluir(1, em(28))
+    rotina.criar_tarefa("comprar pão quinta", em(28))
+    assert len(rotina.todas(em(28)).tarefas) == 2

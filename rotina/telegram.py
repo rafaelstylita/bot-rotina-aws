@@ -6,6 +6,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from rotina.formato import para_html
+from rotina.modelos import Item
 from rotina.servico import Lista
 
 _LIMITE_DO_TEXTO = 4000  # O Telegram aceita até 4096 caracteres por mensagem.
@@ -58,12 +59,22 @@ def montar_botoes(lista: Lista) -> list:
     ]
 
 
-def ler_botao(dados: str) -> tuple[int, date | None]:
-    """Lê o que montar_botoes gravou. Lança ValueError se não reconhecer."""
+def montar_botoes_de_apagar(itens: tuple[Item, ...]) -> list:
+    return [
+        [{"text": f"🗑️ Sim, apagar: {item.nome}"[:60], "callback_data": f"apagar:{item.id}"}]
+        for item in itens
+    ]
+
+
+def ler_botao(dados: str) -> tuple[str, int, date | None]:
+    """Devolve a ação ("feito" ou "apagar"), o número e, no hábito, o dia.
+
+    Lança ValueError se não reconhecer.
+    """
     acao, numero, *dia = dados.split(":")
-    if acao != "feito" or len(dia) > 1:
+    if acao not in ("feito", "apagar") or len(dia) > 1:
         raise ValueError(f"Botão desconhecido: {dados}")
-    return int(numero), date.fromisoformat(dia[0]) if dia else None
+    return acao, int(numero), date.fromisoformat(dia[0]) if dia else None
 
 
 def _dividir(texto: str) -> list[str]:

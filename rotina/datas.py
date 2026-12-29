@@ -62,6 +62,11 @@ def limpar(texto: str) -> str:
     return " ".join(unicodedata.normalize("NFC", texto).split())
 
 
+def mesmo_nome(um: str, outro: str) -> bool:
+    """Compara sem ligar para maiúsculas, acentos e espaços repetidos."""
+    return _sem_acento(limpar(um).casefold()) == _sem_acento(limpar(outro).casefold())
+
+
 def extrair_data(texto: str, hoje: date) -> tuple[str, date | None]:
     """Separa a data, no começo ou no fim, do resto do texto."""
     texto = limpar(texto)
