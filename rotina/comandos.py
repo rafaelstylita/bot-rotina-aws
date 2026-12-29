@@ -119,13 +119,12 @@ def mostrar_lista(titulo: str, lista: Lista, hoje: date) -> str:
 
 def _linha_habito(situacao: SituacaoHabito, hoje: date) -> str:
     detalhes = [f"sequência: {_dias(situacao.sequencia)}"]
-    if situacao.feito:
-        detalhes.append("feito")
     if situacao.dia > hoje:
         detalhes.append(f"já conta para {dia_curto(situacao.dia)}")
     elif situacao.dia < hoje:
         detalhes.append(f"ainda conta para {dia_curto(situacao.dia)}")
-    return f"[{situacao.habito.id}] {situacao.habito.nome} ({', '.join(detalhes)})"
+    feito = " ✅" if situacao.feito else ""
+    return f"[{situacao.habito.id}] {situacao.habito.nome} ({', '.join(detalhes)}){feito}"
 
 
 def _linha_tarefa(tarefa: Tarefa, hoje: date) -> str:
@@ -139,9 +138,9 @@ def _linha_tarefa(tarefa: Tarefa, hoje: date) -> str:
 
 def mostrar_conclusao(resultado: SituacaoHabito | Tarefa) -> str:
     if isinstance(resultado, Tarefa):
-        return f"Concluída: [{resultado.id}] {resultado.nome}"
+        return f"✅ [{resultado.id}] {resultado.nome}"
     return (
-        f"Feito: [{resultado.habito.id}] {resultado.habito.nome}, contando para "
+        f"✅ [{resultado.habito.id}] {resultado.habito.nome}, contando para "
         f"{dia_curto(resultado.dia)}. Sequência: {_dias(resultado.sequencia)}."
     )
 

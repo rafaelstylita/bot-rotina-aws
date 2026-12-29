@@ -43,11 +43,11 @@ class Telegram:
 
 
 def montar_botoes(lista: Lista) -> list:
-    """Um botão "Feito" por item. O do hábito leva o dia a que ele se refere."""
+    """Um botão ✅ por item. O do hábito leva o dia a que ele se refere."""
     itens = [(s.habito, f"feito:{s.habito.id}:{s.dia}") for s in lista.habitos]
     itens += [(tarefa, f"feito:{tarefa.id}") for tarefa in lista.tarefas]
     return [
-        [{"text": f"Feito: {item.nome}"[:60], "callback_data": dados}]
+        [{"text": f"✅ {item.nome}"[:60], "callback_data": dados}]
         for item, dados in itens[:_LIMITE_DE_BOTOES]
     ]
 

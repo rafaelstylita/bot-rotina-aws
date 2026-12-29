@@ -96,7 +96,7 @@ def test_aviso_com_botao_conclui_e_para_de_avisar(c):
     assert [linha[0]["callback_data"] for linha in botoes] == ["feito:1:2026-12-28", "feito:2"]
 
     c.clique("feito:1:2026-12-28", botoes, em(28, 9))
-    assert "Feito: [1] Duolingo" in c.textos[-1]
+    assert "✅ [1] Duolingo" in c.textos[-1]
     metodo, dados = c.telegram.chamadas[-1]
     assert metodo == "editMessageReplyMarkup"
     assert dados["reply_markup"]["inline_keyboard"] == [botoes[1]]

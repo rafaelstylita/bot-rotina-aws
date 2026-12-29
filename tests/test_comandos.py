@@ -29,7 +29,7 @@ def test_todas_mostra_habito_feito_e_tarefa_futura(enviar):
     enviar("/concluir 1")
     enviar("reunião sexta")
     resposta = enviar("/todas")
-    assert "[1] Duolingo (sequência: 1 dia, feito)" in resposta
+    assert "[1] Duolingo (sequência: 1 dia) ✅" in resposta
     assert "[2] reunião (sexta, 01/01)" in resposta
     assert enviar("/hoje") == "Hoje, segunda, 28/12: nada pendente."
 
@@ -37,7 +37,7 @@ def test_todas_mostra_habito_feito_e_tarefa_futura(enviar):
 def test_concluir_desfazer_editar_e_apagar(enviar):
     enviar("/habito AWS 21h")
     assert enviar("/concluir 1", em(28, 21)) == (
-        "Feito: [1] AWS, contando para terça, 29/12. Sequência: 1 dia."
+        "✅ [1] AWS, contando para terça, 29/12. Sequência: 1 dia."
     )
     assert "Sequência: 0 dias" in enviar("/desfazer 1", em(28, 22))
     assert enviar("/editar 1 AWS Builder") == "Editado: [1] AWS Builder (vira às 21:00)"

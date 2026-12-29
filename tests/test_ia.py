@@ -38,7 +38,7 @@ def test_executa_varias_acoes(pedir, rotina, repo):
         ("criar_tarefa", {"nome": "pagar luz", "data": "2027-01-15"}),
         ("criar_habito", {"nome": "Ler", "virada": "21:00"}),
     )
-    assert "Feito: [1] Duolingo" in resposta
+    assert "✅ [1] Duolingo" in resposta
     assert "Tarefa criada: [2] pagar luz (sexta, 15/01)" in resposta
     assert repo.buscar(2).data == date(2027, 1, 15)
     assert repo.buscar(3).virada == time(21)
