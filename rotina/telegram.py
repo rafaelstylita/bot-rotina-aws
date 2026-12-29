@@ -5,6 +5,7 @@ from datetime import date
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from rotina.formato import para_html
 from rotina.servico import Lista
 
 _LIMITE_DO_TEXTO = 4000  # O Telegram aceita até 4096 caracteres por mensagem.
@@ -37,9 +38,14 @@ class Telegram:
     def enviar(self, chat_id: int, texto: str, botoes: list | None = None) -> None:
         partes = _dividir(texto)
         for parte in partes[:-1]:
-            self.chamar("sendMessage", chat_id=chat_id, text=parte)
+            self._enviar_parte(chat_id, parte)
         extra = {"reply_markup": {"inline_keyboard": botoes}} if botoes else {}
-        self.chamar("sendMessage", chat_id=chat_id, text=partes[-1], **extra)
+        self._enviar_parte(chat_id, partes[-1], **extra)
+
+    def _enviar_parte(self, chat_id: int, texto: str, **extra) -> None:
+        self.chamar(
+            "sendMessage", chat_id=chat_id, text=para_html(texto), parse_mode="HTML", **extra
+        )
 
 
 def montar_botoes(lista: Lista) -> list:

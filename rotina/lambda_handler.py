@@ -43,7 +43,7 @@ class Bot:
             return
         hoje = data_local(agora)
         primeiro = agora.astimezone(FUSO).hour == PRIMEIRO_AVISO
-        titulo = f"{'Bom dia! Para hoje' if primeiro else 'Ainda falta'}, {dia_curto(hoje)}"
+        titulo = f"{'☀️ Bom dia! Hoje' if primeiro else '⏰ Ainda falta'} · {dia_curto(hoje)}"
         self._telegram.enviar(
             self._dono, mostrar_lista(titulo, aviso, hoje), montar_botoes(aviso)
         )

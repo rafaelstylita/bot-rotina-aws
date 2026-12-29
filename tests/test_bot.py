@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from rotina.formato import sem_formato
 from rotina.lambda_handler import Bot
 from rotina.servico import Rotina
 from rotina.telegram import ErroTelegram, _dividir
@@ -16,7 +17,7 @@ class TelegramFalso:
 
     def enviar(self, chat_id, texto, botoes=None):
         assert chat_id == DONO
-        self.enviados.append((texto, botoes))
+        self.enviados.append((sem_formato(texto), botoes))
 
     def chamar(self, metodo, **dados):
         if metodo == self.falhar_em:
@@ -64,7 +65,7 @@ def c(repo_dynamodb):
 
 def test_responde_ao_dono(c):
     assert c.mensagem("/tarefa boleto hoje") == 200
-    assert c.textos == ["Tarefa criada: [1] boleto (segunda, 28/12)"]
+    assert c.textos == ["➕ Tarefa criada\n1. boleto · segunda, 28/12"]
 
 
 def test_ignora_estranhos_grupos_e_segredo_errado(c):
@@ -92,11 +93,11 @@ def test_aviso_com_botao_conclui_e_para_de_avisar(c):
     c.rotina.criar_tarefa("boleto hoje", em(28))
     c.bot.avisar(em(28, 8))
     texto, botoes = c.telegram.enviados.pop()
-    assert texto.startswith("Bom dia! Para hoje, segunda, 28/12")
+    assert texto.startswith("☀️ Bom dia! Hoje · segunda, 28/12")
     assert [linha[0]["callback_data"] for linha in botoes] == ["feito:1:2026-12-28", "feito:2"]
 
     c.clique("feito:1:2026-12-28", botoes, em(28, 9))
-    assert "✅ [1] Duolingo" in c.textos[-1]
+    assert "✅ 1. Duolingo" in c.textos[-1]
     metodo, dados = c.telegram.chamadas[-1]
     assert metodo == "editMessageReplyMarkup"
     assert dados["reply_markup"]["inline_keyboard"] == [botoes[1]]

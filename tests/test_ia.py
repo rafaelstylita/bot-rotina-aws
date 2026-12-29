@@ -4,6 +4,7 @@ import pytest
 from botocore.exceptions import EndpointConnectionError
 
 from rotina.ia import InterpreteBedrock
+from rotina.formato import sem_formato
 from tests.apoio import em
 
 
@@ -26,7 +27,8 @@ class BedrockFalso:
 def pedir(rotina):
     def _pedir(*acoes, texto="oi", **opcoes):
         cliente = BedrockFalso(*acoes, **opcoes)
-        return InterpreteBedrock(cliente, "modelo")(texto, rotina, em(28)), cliente
+        resposta = InterpreteBedrock(cliente, "modelo")(texto, rotina, em(28))
+        return sem_formato(resposta), cliente
 
     return _pedir
 
@@ -38,8 +40,8 @@ def test_executa_varias_acoes(pedir, rotina, repo):
         ("criar_tarefa", {"nome": "pagar luz", "data": "2027-01-15"}),
         ("criar_habito", {"nome": "Ler", "virada": "21:00"}),
     )
-    assert "✅ [1] Duolingo" in resposta
-    assert "Tarefa criada: [2] pagar luz (sexta, 15/01)" in resposta
+    assert "✅ 1. Duolingo" in resposta
+    assert "➕ Tarefa criada\n2. pagar luz · sexta, 15/01" in resposta
     assert repo.buscar(2).data == date(2027, 1, 15)
     assert repo.buscar(3).virada == time(21)
 
@@ -52,7 +54,7 @@ def test_edita_desfaz_e_lista(pedir, rotina, repo):
     assert repo.buscar(1).data is None
     rotina.concluir(1, em(28))
     assert "Tarefa reaberta" in pedir(("desfazer", {"numero": 1}))[0]
-    assert "nada pendente" in pedir(("listar_dia", {"data": "2026-12-28"}))[0]
+    assert "Nada pendente" in pedir(("listar_dia", {"data": "2026-12-28"}))[0]
     assert "boleto da luz" in pedir(("listar_tudo", {}))[0]
 
 
@@ -103,7 +105,7 @@ def test_lista_o_dia_pedido(pedir, rotina):
     for texto in ("de hoje hoje", "de amanhã amanhã", "sem data"):
         rotina.criar_tarefa(texto, em(28))
     assert pedir(("listar_dia", {"data": "2026-12-29"}))[0] == (
-        "Terça, 29/12\n\nHábitos\n[1] Duolingo\n\nTarefas\n[3] de amanhã"
+        "📅 Terça, 29/12\n\n🔁 Hábitos\n1. Duolingo\n\n📌 Tarefas\n3. de amanhã"
     )
     assert "Tarefas\nnenhuma" in pedir(("listar_dia", {"data": "2026-12-30"}))[0]
     assert "de hoje em diante" in pedir(("listar_dia", {"data": "2026-12-27"}))[0]

@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta
 from botocore.exceptions import BotoCoreError, ClientError
 
 from rotina.comandos import (
-    descrever,
+    confirmar,
     dia_curto,
     mostrar_conclusao,
     mostrar_desfeito,
@@ -110,7 +110,7 @@ class InterpreteBedrock:
         acoes = [bloco["toolUse"] for bloco in blocos if "toolUse" in bloco]
         if not acoes or len(acoes) > _LIMITE_DE_ACOES:
             return _NAO_ENTENDI
-        return "\n".join(_tentar(acao, rotina, agora) for acao in acoes)
+        return "\n\n".join(_tentar(acao, rotina, agora) for acao in acoes)
 
 
 def _tentar(acao: dict, rotina: Rotina, agora: datetime) -> str:
@@ -127,10 +127,10 @@ def _executar(nome: str, dados: dict, rotina: Rotina, agora: datetime) -> str:
     match nome:
         case "criar_tarefa":
             tarefa = rotina.criar_tarefa_com_data(dados["nome"], _data(dados))
-            return "Tarefa criada: " + descrever(tarefa)
+            return confirmar("➕ Tarefa criada", tarefa)
         case "criar_habito":
             habito = rotina.criar_habito_com_virada(dados["nome"], _virada(dados))
-            return "Hábito criado: " + descrever(habito)
+            return confirmar("➕ Hábito criado", habito)
         case "concluir":
             return mostrar_conclusao(rotina.concluir(_numero(dados), agora))
         case "desfazer":
@@ -143,7 +143,7 @@ def _executar(nome: str, dados: dict, rotina: Rotina, agora: datetime) -> str:
                 virada=_virada(dados),
                 sem_data=dados.get("sem_data") is True,
             )
-            return "Editado: " + descrever(item)
+            return confirmar("✏️ Editado", item)
         case "listar_dia":
             return mostrar_dia(rotina, _data(dados) or data_local(agora), agora)
         case "listar_tudo":
