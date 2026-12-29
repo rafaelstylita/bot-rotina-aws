@@ -9,6 +9,8 @@ from datetime import date, datetime, time, timedelta
 from botocore.exceptions import BotoCoreError, ClientError
 
 from rotina.comandos import (
+    Resposta,
+    como_resposta,
     confirmar,
     dia_curto,
     mostrar_conclusao,
@@ -89,9 +91,11 @@ class InterpreteBedrock:
         self._cliente = cliente
         self._modelo = modelo
 
-    def __call__(self, texto: str, rotina: Rotina, agora: datetime) -> str:
+    def __call__(self, texto: str, rotina: Rotina, agora: datetime) -> Resposta:
         if len(texto) > LIMITE_DO_TEXTO:
-            return f"Mensagem longa demais. Use até {LIMITE_DO_TEXTO} caracteres ou /tarefa."
+            return Resposta(
+                f"Mensagem longa demais. Use até {LIMITE_DO_TEXTO} caracteres ou /tarefa."
+            )
         try:
             resposta = self._cliente.converse(
                 modelId=self._modelo,
@@ -102,18 +106,23 @@ class InterpreteBedrock:
             )
         except (BotoCoreError, ClientError):
             logging.exception("Falha ao chamar o Bedrock")
-            return _FORA_DO_AR
+            return Resposta(_FORA_DO_AR)
         # Uma resposta cortada ou barrada pode trazer ações incompletas.
         if resposta["stopReason"] != "tool_use":
-            return _NAO_ENTENDI
+            return Resposta(_NAO_ENTENDI)
         blocos = resposta["output"]["message"]["content"]
         acoes = [bloco["toolUse"] for bloco in blocos if "toolUse" in bloco]
         if not acoes or len(acoes) > _LIMITE_DE_ACOES:
-            return _NAO_ENTENDI
-        return "\n\n".join(_tentar(acao, rotina, agora) for acao in acoes)
+            return Resposta(_NAO_ENTENDI)
+        respostas = [como_resposta(_tentar(acao, rotina, agora)) for acao in acoes]
+        listas = [resposta.lista for resposta in respostas if resposta.lista]
+        return Resposta(
+            "\n\n".join(resposta.texto for resposta in respostas),
+            listas[-1] if listas else None,
+        )
 
 
-def _tentar(acao: dict, rotina: Rotina, agora: datetime) -> str:
+def _tentar(acao: dict, rotina: Rotina, agora: datetime) -> str | Resposta:
     try:
         return _executar(acao["name"], acao["input"], rotina, agora)
     except ErroRotina as erro:
@@ -123,7 +132,7 @@ def _tentar(acao: dict, rotina: Rotina, agora: datetime) -> str:
         return _NAO_ENTENDI
 
 
-def _executar(nome: str, dados: dict, rotina: Rotina, agora: datetime) -> str:
+def _executar(nome: str, dados: dict, rotina: Rotina, agora: datetime) -> str | Resposta:
     match nome:
         case "criar_tarefa":
             tarefa = rotina.criar_tarefa_com_data(dados["nome"], _data(dados))

@@ -1,6 +1,7 @@
-"""Recebe um texto e devolve um texto. Serve ao terminal e ao Telegram."""
+"""Recebe um texto e devolve uma resposta. Serve ao terminal e ao Telegram."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime
 
 from rotina.datas import DIAS_DA_SEMANA, data_local
@@ -8,7 +9,15 @@ from rotina.formato import negrito
 from rotina.modelos import ErroRotina, Habito, Item, Tarefa
 from rotina.servico import Lista, Rotina, SituacaoHabito
 
-Interprete = Callable[[str, Rotina, datetime], str]
+
+@dataclass(frozen=True)
+class Resposta:
+    texto: str
+    # Itens da resposta que dá para concluir com um toque, onde houver botões.
+    lista: Lista | None = None
+
+
+Interprete = Callable[[str, Rotina, datetime], Resposta]
 
 _COMANDOS = f"""\
 📋 {negrito("Ver")}
@@ -48,23 +57,27 @@ o que tenho amanhã?
 
 def responder(
     texto: str, rotina: Rotina, agora: datetime, interpretar: Interprete | None = None
-) -> str:
+) -> Resposta:
     """Responde a uma mensagem. Sem "interpretar", todo texto livre vira tarefa."""
     ajuda = AJUDA_IA if interpretar else AJUDA
     texto = texto.strip()
     if not texto:
-        return ajuda
+        return Resposta(ajuda)
     try:
         if texto.startswith("/"):
-            return _executar(texto, rotina, agora, ajuda)
+            return como_resposta(_executar(texto, rotina, agora, ajuda))
         if interpretar:
             return interpretar(texto, rotina, agora)
-        return confirmar("➕ Tarefa criada", rotina.criar_tarefa(texto, agora))
+        return Resposta(confirmar("➕ Tarefa criada", rotina.criar_tarefa(texto, agora)))
     except ErroRotina as erro:
-        return str(erro)
+        return Resposta(str(erro))
 
 
-def _executar(texto: str, rotina: Rotina, agora: datetime, ajuda: str) -> str:
+def como_resposta(resultado: str | Resposta) -> Resposta:
+    return resultado if isinstance(resultado, Resposta) else Resposta(resultado)
+
+
+def _executar(texto: str, rotina: Rotina, agora: datetime, ajuda: str) -> str | Resposta:
     comando, *partes = texto.split(maxsplit=1)
     resto = partes[0] if partes else ""
     # Em alguns casos o Telegram manda "/hoje@nome_do_bot".
@@ -108,10 +121,10 @@ def _ler_numero(texto: str) -> int:
     return int(texto)
 
 
-def _mostrar_hoje(lista: Lista, hoje: date) -> str:
+def _mostrar_hoje(lista: Lista, hoje: date) -> Resposta:
     if not lista.habitos and not lista.tarefas:
-        return f"🎉 {negrito(f'Hoje · {dia_curto(hoje)}')}\nNada pendente."
-    return mostrar_lista(f"📅 Hoje · {dia_curto(hoje)}", lista, hoje)
+        return Resposta(f"🎉 {negrito(f'Hoje · {dia_curto(hoje)}')}\nNada pendente.")
+    return Resposta(mostrar_lista(f"📅 Hoje · {dia_curto(hoje)}", lista, hoje), lista)
 
 
 def _mostrar_todas(lista: Lista, hoje: date) -> str:
@@ -120,7 +133,7 @@ def _mostrar_todas(lista: Lista, hoje: date) -> str:
     return mostrar_lista("🗂️ Tudo", lista, hoje)
 
 
-def mostrar_dia(rotina: Rotina, dia: date, agora: datetime) -> str:
+def mostrar_dia(rotina: Rotina, dia: date, agora: datetime) -> Resposta:
     """O que está previsto para um dia: todos os hábitos e as tarefas com aquela data."""
     hoje = data_local(agora)
     if dia == hoje:
@@ -131,7 +144,8 @@ def mostrar_dia(rotina: Rotina, dia: date, agora: datetime) -> str:
     # A sequência fica de fora: até lá ela ainda pode mudar.
     habitos = [f"{s.habito.id}. {s.habito.nome}" for s in tudo.habitos]
     tarefas = [f"{t.id}. {t.nome}" for t in tudo.tarefas if t.data == dia]
-    return _montar(f"📅 {dia_curto(dia).capitalize()}", habitos, tarefas or ["nenhuma"])
+    titulo = f"📅 {dia_curto(dia).capitalize()}"
+    return Resposta(_montar(titulo, habitos, tarefas or ["nenhuma"]))
 
 
 def mostrar_lista(titulo: str, lista: Lista, hoje: date) -> str:

@@ -22,7 +22,7 @@ def main() -> None:
     print("Bot de rotina. /ajuda mostra os comandos, /sair encerra.")
     try:
         while (texto := input("\n> ")).strip().lower() != "/sair":
-            print(formatar(responder(texto, rotina, datetime.now(FUSO))))
+            print(formatar(responder(texto, rotina, datetime.now(FUSO)).texto))
     except (EOFError, KeyboardInterrupt):
         print()
     finally:

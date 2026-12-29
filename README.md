@@ -57,7 +57,7 @@ Só o texto livre usa o Bedrock e é cobrado por uso. Comandos, botões e avisos
 | `rotina/repositorio.py` | O contrato que qualquer banco precisa cumprir |
 | `rotina/repositorio_sqlite.py` | O contrato em SQLite (terminal) |
 | `rotina/repositorio_dynamodb.py` | O contrato em DynamoDB (AWS) |
-| `rotina/comandos.py` | Recebe um texto, devolve um texto |
+| `rotina/comandos.py` | Recebe um texto, devolve uma resposta |
 | `rotina/formato.py` | Negrito no Telegram e no terminal |
 | `rotina/ia.py` | Transforma texto livre em ações, com o Bedrock |
 | `rotina/telegram.py` | Envia mensagens e botões |

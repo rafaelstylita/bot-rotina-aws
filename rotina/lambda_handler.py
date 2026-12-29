@@ -12,7 +12,13 @@ import boto3
 from botocore.config import Config
 
 from rotina.avisos import PRIMEIRO_AVISO, montar_aviso
-from rotina.comandos import dia_curto, mostrar_conclusao, mostrar_lista, responder
+from rotina.comandos import (
+    Resposta,
+    dia_curto,
+    mostrar_conclusao,
+    mostrar_lista,
+    responder,
+)
 from rotina.datas import FUSO, data_local
 from rotina.ia import InterpreteBedrock
 from rotina.modelos import ErroRotina
@@ -77,10 +83,11 @@ class Bot:
         if mensagem["chat"]["id"] != self._dono:
             return  # Mensagem em um grupo: o bot só conversa em particular.
         if "text" in mensagem:
-            texto = responder(mensagem["text"], self._rotina, agora, self._interpretar)
+            resposta = responder(mensagem["text"], self._rotina, agora, self._interpretar)
         else:
-            texto = "Por enquanto só entendo texto. Veja /ajuda."
-        self._telegram.enviar(self._dono, texto)
+            resposta = Resposta("Por enquanto só entendo texto. Veja /ajuda.")
+        botoes = montar_botoes(resposta.lista) if resposta.lista else None
+        self._telegram.enviar(self._dono, resposta.texto, botoes)
 
     def _tratar_botao(self, clique: dict, agora: datetime) -> None:
         try:

@@ -1,13 +1,13 @@
 import pytest
 
-from rotina.comandos import AJUDA, responder
+from rotina.comandos import AJUDA, Resposta, responder
 from rotina.formato import sem_formato
 from tests.apoio import em
 
 
 @pytest.fixture
 def enviar(rotina):
-    return lambda texto, agora=em(28): sem_formato(responder(texto, rotina, agora))
+    return lambda texto, agora=em(28): sem_formato(responder(texto, rotina, agora).texto)
 
 
 def test_texto_livre_vira_tarefa(enviar):
@@ -74,11 +74,11 @@ def test_tarefa_por_comando_e_nome_do_bot_no_comando(enviar):
 
 def test_so_texto_livre_passa_pelo_interprete(rotina):
     def interpretar(texto, rotina, agora):
-        return f"IA: {texto}"
+        return Resposta(f"IA: {texto}")
 
-    assert responder("já fiz", rotina, em(28), interpretar) == "IA: já fiz"
-    assert "Nada pendente" in responder("/hoje", rotina, em(28), interpretar)
-    assert "Escreva do seu jeito" in responder("/start", rotina, em(28), interpretar)
+    assert responder("já fiz", rotina, em(28), interpretar).texto == "IA: já fiz"
+    assert "Nada pendente" in responder("/hoje", rotina, em(28), interpretar).texto
+    assert "Escreva do seu jeito" in responder("/start", rotina, em(28), interpretar).texto
 
 
 def test_juntar_e_separar(enviar):

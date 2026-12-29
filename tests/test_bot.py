@@ -143,3 +143,20 @@ def test_texto_longo_e_dividido_sem_perder_linhas():
     partes = _dividir("\n".join(linhas))
     assert len(partes) > 1 and all(len(p) <= 4000 for p in partes)
     assert "\n".join(partes).split("\n") == linhas
+
+
+def test_lista_de_hoje_tem_botao_que_funciona(c):
+    c.rotina.criar_habito("Duolingo")
+    c.rotina.criar_tarefa("boleto hoje", em(28))
+    c.mensagem("/hoje")
+    botoes = c.telegram.enviados[-1][1]
+    assert [linha[0]["text"] for linha in botoes] == ["✅ Duolingo", "✅ boleto"]
+    c.clique(botoes[1][0]["callback_data"], botoes, em(28))
+    assert "✅ 2. boleto" in c.textos[-1]
+
+
+def test_outras_respostas_nao_tem_botao(c):
+    c.mensagem("/hoje")
+    c.mensagem("/tarefa boleto hoje")
+    c.mensagem("/todas")
+    assert [botoes for _, botoes in c.telegram.enviados] == [None, None, None]

@@ -28,7 +28,7 @@ def pedir(rotina):
     def _pedir(*acoes, texto="oi", **opcoes):
         cliente = BedrockFalso(*acoes, **opcoes)
         resposta = InterpreteBedrock(cliente, "modelo")(texto, rotina, em(28))
-        return sem_formato(resposta), cliente
+        return sem_formato(resposta.texto), cliente
 
     return _pedir
 
@@ -109,3 +109,17 @@ def test_lista_o_dia_pedido(pedir, rotina):
     )
     assert "Tarefas\nnenhuma" in pedir(("listar_dia", {"data": "2026-12-30"}))[0]
     assert "de hoje em diante" in pedir(("listar_dia", {"data": "2026-12-27"}))[0]
+
+
+def test_lista_de_hoje_leva_os_itens_para_os_botoes(rotina):
+    rotina.criar_habito("Duolingo")
+    rotina.criar_tarefa("boleto hoje", em(28))
+
+    def listas(*acoes):
+        return InterpreteBedrock(BedrockFalso(*acoes), "modelo")("oi", rotina, em(28)).lista
+
+    hoje = ("listar_dia", {"data": "2026-12-28"})
+    assert [t.nome for t in listas(hoje).tarefas] == ["boleto"]
+    assert not listas(("concluir", {"numero": 1}), hoje).habitos
+    assert listas(("listar_dia", {"data": "2026-12-29"})) is None
+    assert listas(("listar_tudo", {})) is None
