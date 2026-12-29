@@ -48,12 +48,12 @@ class Rotina:
         return self._repo.criar_habito(nome, virada or time(0))
 
     def pendentes(self, agora: datetime) -> Lista:
-        """O que falta hoje: hábitos não feitos e tarefas sem data ou com data até hoje."""
+        """O que falta hoje: hábitos não feitos e tarefas com data até hoje."""
         hoje = data_local(agora)
         tudo = self.todas(agora)
         return Lista(
             [situacao for situacao in tudo.habitos if not situacao.feito],
-            [tarefa for tarefa in tudo.tarefas if tarefa.data is None or tarefa.data <= hoje],
+            [tarefa for tarefa in tudo.tarefas if tarefa.data and tarefa.data <= hoje],
         )
 
     def todas(self, agora: datetime) -> Lista:

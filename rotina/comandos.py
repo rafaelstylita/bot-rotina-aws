@@ -9,8 +9,8 @@ from rotina.servico import Lista, Rotina, SituacaoHabito
 AJUDA = """\
 Escreva qualquer texto para criar uma tarefa. Ex.: pagar boleto sexta
 
-/hoje - o que falta hoje
-/todas - todos os hábitos e tarefas abertas, inclusive futuras
+/hoje - o que falta hoje: hábitos não feitos, tarefas de hoje e atrasadas
+/todas - todos os hábitos e tarefas abertas, inclusive futuras e sem data
 /habito NOME [HORA] - cria um hábito. Ex.: /habito AWS Builder Center 21h
 /concluir N - conclui o item N
 /desfazer N - desfaz a conclusão do item N

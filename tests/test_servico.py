@@ -54,8 +54,13 @@ def test_desfazer_habito_preserva_os_dias_anteriores(rotina):
 
 def test_tarefa_nao_feita_continua_nos_dias_seguintes(rotina):
     rotina.criar_tarefa("pagar boleto hoje", em(28))
+    assert nomes(rotina.pendentes(em(31))) == ["pagar boleto"]
+
+
+def test_tarefa_sem_data_so_aparece_em_todas(rotina):
     rotina.criar_tarefa("comprar leite", em(28))
-    assert nomes(rotina.pendentes(em(31))) == ["pagar boleto", "comprar leite"]
+    assert nomes(rotina.pendentes(em(28))) == []
+    assert nomes(rotina.todas(em(28))) == ["comprar leite"]
 
 
 def test_tarefa_futura_so_entra_na_lista_no_dia(rotina):
@@ -73,7 +78,7 @@ def test_tarefa_concluida_some_mas_fica_gravada_e_pode_reabrir(rotina, repo):
     with pytest.raises(ErroRotina, match="já estava concluída"):
         rotina.concluir(tarefa.id, em(28, 16))
     rotina.desfazer(tarefa.id, em(28, 17))
-    assert nomes(rotina.pendentes(em(28, 17))) == ["comprar leite"]
+    assert nomes(rotina.todas(em(28, 17))) == ["comprar leite"]
 
 
 @pytest.mark.parametrize(
