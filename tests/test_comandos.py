@@ -64,3 +64,17 @@ def test_outros_erros_viram_mensagem(enviar):
 
 def test_ajuda(enviar):
     assert enviar("/ajuda") == enviar("  ") == AJUDA
+
+
+def test_tarefa_por_comando_e_nome_do_bot_no_comando(enviar):
+    esperado = "Tarefa criada: [1] pagar boleto (sexta, 01/01)"
+    assert enviar("/tarefa@meu_bot pagar boleto sexta") == esperado
+
+
+def test_so_texto_livre_passa_pelo_interprete(rotina):
+    def interpretar(texto, rotina, agora):
+        return f"IA: {texto}"
+
+    assert responder("já fiz", rotina, em(28), interpretar) == "IA: já fiz"
+    assert "nada pendente" in responder("/hoje", rotina, em(28), interpretar)
+    assert "Escreva do seu jeito" in responder("/start", rotina, em(28), interpretar)

@@ -1,7 +1,7 @@
 """O contrato do banco: o que qualquer armazenamento precisa oferecer.
 
-A lógica só conhece este contrato. Para trocar SQLite por DynamoDB, basta
-escrever outra classe com estes mesmos métodos.
+A lógica só conhece este contrato. SQLite e DynamoDB têm, cada um, uma classe
+com estes mesmos métodos.
 """
 
 from datetime import date, time

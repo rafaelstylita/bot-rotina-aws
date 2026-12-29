@@ -1,16 +1,20 @@
-"""Recebe um texto e devolve um texto. Serve ao terminal e, depois, ao Telegram."""
+"""Recebe um texto e devolve um texto. Serve ao terminal e ao Telegram."""
 
+from collections.abc import Callable
 from datetime import date, datetime
 
 from rotina.datas import DIAS_DA_SEMANA, data_local
 from rotina.modelos import ErroRotina, Habito, Item, Tarefa
 from rotina.servico import Lista, Rotina, SituacaoHabito
 
+Interprete = Callable[[str, Rotina, datetime], str]
+
 AJUDA = """\
 Escreva qualquer texto para criar uma tarefa. Ex.: pagar boleto sexta
 
 /hoje - o que falta hoje: hábitos não feitos, tarefas de hoje e atrasadas
 /todas - todos os hábitos e tarefas abertas, inclusive futuras e sem data
+/tarefa TEXTO - cria uma tarefa
 /habito NOME [HORA] - cria um hábito. Ex.: /habito AWS Builder Center 21h
 /concluir N - conclui o item N
 /desfazer N - desfaz a conclusão do item N
@@ -20,41 +24,56 @@ Escreva qualquer texto para criar uma tarefa. Ex.: pagar boleto sexta
 /ajuda - mostra esta ajuda"""
 
 
-def responder(texto: str, rotina: Rotina, agora: datetime) -> str:
+AJUDA_IA = (
+    "Escreva do seu jeito. Ex.: já fiz o duolingo; pagar a luz sexta\n\n"
+    + AJUDA.split("\n\n", 1)[1]
+)
+
+
+def responder(
+    texto: str, rotina: Rotina, agora: datetime, interpretar: Interprete | None = None
+) -> str:
+    """Responde a uma mensagem. Sem "interpretar", todo texto livre vira tarefa."""
+    ajuda = AJUDA_IA if interpretar else AJUDA
     texto = texto.strip()
     if not texto:
-        return AJUDA
+        return ajuda
     try:
         if texto.startswith("/"):
-            return _executar(texto, rotina, agora)
-        return "Tarefa criada: " + _descrever(rotina.criar_tarefa(texto, agora))
+            return _executar(texto, rotina, agora, ajuda)
+        if interpretar:
+            return interpretar(texto, rotina, agora)
+        return "Tarefa criada: " + descrever(rotina.criar_tarefa(texto, agora))
     except ErroRotina as erro:
         return str(erro)
 
 
-def _executar(texto: str, rotina: Rotina, agora: datetime) -> str:
+def _executar(texto: str, rotina: Rotina, agora: datetime, ajuda: str) -> str:
     comando, *partes = texto.split(maxsplit=1)
     resto = partes[0] if partes else ""
-    match comando.lower():
+    # Em alguns casos o Telegram manda "/hoje@nome_do_bot".
+    match comando.lower().partition("@")[0]:
         case "/hoje":
             return _mostrar_hoje(rotina.pendentes(agora), data_local(agora))
         case "/todas":
             return _mostrar_todas(rotina.todas(agora), data_local(agora))
+        case "/tarefa":
+            return "Tarefa criada: " + descrever(rotina.criar_tarefa(resto, agora))
         case "/habito":
-            return "Hábito criado: " + _descrever(rotina.criar_habito(resto))
+            return "Hábito criado: " + descrever(rotina.criar_habito(resto))
         case "/concluir":
-            return _mostrar_conclusao(rotina.concluir(_ler_numero(resto), agora))
+            return mostrar_conclusao(rotina.concluir(_ler_numero(resto), agora))
         case "/desfazer":
-            return _mostrar_desfeito(rotina.desfazer(_ler_numero(resto), agora))
+            return mostrar_desfeito(rotina.desfazer(_ler_numero(resto), agora))
         case "/editar":
             numero, _, novo_texto = resto.partition(" ")
-            return "Editado: " + _descrever(
+            return "Editado: " + descrever(
                 rotina.editar(_ler_numero(numero), novo_texto, agora)
             )
         case "/apagar":
-            return "Apagado: " + _descrever(rotina.apagar(_ler_numero(resto)))
-        case "/ajuda":
-            return AJUDA
+            return "Apagado: " + descrever(rotina.apagar(_ler_numero(resto)))
+        case "/ajuda" | "/start":
+            return ajuda
         case _:
             return f"Não conheço o comando {comando}. Veja /ajuda."
 
@@ -68,17 +87,17 @@ def _ler_numero(texto: str) -> int:
 
 def _mostrar_hoje(lista: Lista, hoje: date) -> str:
     if not lista.habitos and not lista.tarefas:
-        return f"Hoje, {_dia(hoje)}: nada pendente."
-    return _montar(f"Hoje, {_dia(hoje)}", lista, hoje)
+        return f"Hoje, {dia_curto(hoje)}: nada pendente."
+    return mostrar_lista(f"Hoje, {dia_curto(hoje)}", lista, hoje)
 
 
 def _mostrar_todas(lista: Lista, hoje: date) -> str:
     if not lista.habitos and not lista.tarefas:
         return "Nenhum hábito nem tarefa aberta."
-    return _montar("Tudo", lista, hoje)
+    return mostrar_lista("Tudo", lista, hoje)
 
 
-def _montar(titulo: str, lista: Lista, hoje: date) -> str:
+def mostrar_lista(titulo: str, lista: Lista, hoje: date) -> str:
     linhas = [titulo]
     if lista.habitos:
         linhas += ["", "Hábitos"]
@@ -94,9 +113,9 @@ def _linha_habito(situacao: SituacaoHabito, hoje: date) -> str:
     if situacao.feito:
         detalhes.append("feito")
     if situacao.dia > hoje:
-        detalhes.append(f"já conta para {_dia(situacao.dia)}")
+        detalhes.append(f"já conta para {dia_curto(situacao.dia)}")
     elif situacao.dia < hoje:
-        detalhes.append(f"ainda conta para {_dia(situacao.dia)}")
+        detalhes.append(f"ainda conta para {dia_curto(situacao.dia)}")
     return f"[{situacao.habito.id}] {situacao.habito.nome} ({', '.join(detalhes)})"
 
 
@@ -105,35 +124,35 @@ def _linha_tarefa(tarefa: Tarefa, hoje: date) -> str:
     if tarefa.data is None:
         return linha
     if tarefa.data < hoje:
-        return f"{linha} (atrasada, era {_dia(tarefa.data)})"
-    return f"{linha} ({'hoje' if tarefa.data == hoje else _dia(tarefa.data)})"
+        return f"{linha} (atrasada, era {dia_curto(tarefa.data)})"
+    return f"{linha} ({'hoje' if tarefa.data == hoje else dia_curto(tarefa.data)})"
 
 
-def _mostrar_conclusao(resultado: SituacaoHabito | Tarefa) -> str:
+def mostrar_conclusao(resultado: SituacaoHabito | Tarefa) -> str:
     if isinstance(resultado, Tarefa):
         return f"Concluída: [{resultado.id}] {resultado.nome}"
     return (
         f"Feito: [{resultado.habito.id}] {resultado.habito.nome}, contando para "
-        f"{_dia(resultado.dia)}. Sequência: {_dias(resultado.sequencia)}."
+        f"{dia_curto(resultado.dia)}. Sequência: {_dias(resultado.sequencia)}."
     )
 
 
-def _mostrar_desfeito(resultado: SituacaoHabito | Tarefa) -> str:
+def mostrar_desfeito(resultado: SituacaoHabito | Tarefa) -> str:
     if isinstance(resultado, Tarefa):
-        return "Tarefa reaberta: " + _descrever(resultado)
+        return "Tarefa reaberta: " + descrever(resultado)
     return (
         f"Desmarcado: [{resultado.habito.id}] {resultado.habito.nome}, em "
-        f"{_dia(resultado.dia)}. Sequência: {_dias(resultado.sequencia)}."
+        f"{dia_curto(resultado.dia)}. Sequência: {_dias(resultado.sequencia)}."
     )
 
 
-def _descrever(item: Item) -> str:
+def descrever(item: Item) -> str:
     if isinstance(item, Habito):
         return f"[{item.id}] {item.nome} (vira às {item.virada:%H:%M})"
-    return f"[{item.id}] {item.nome} ({_dia(item.data) if item.data else 'sem data'})"
+    return f"[{item.id}] {item.nome} ({dia_curto(item.data) if item.data else 'sem data'})"
 
 
-def _dia(data: date) -> str:
+def dia_curto(data: date) -> str:
     return f"{DIAS_DA_SEMANA[data.weekday()]}, {data:%d/%m}"
 
 

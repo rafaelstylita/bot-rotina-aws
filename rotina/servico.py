@@ -41,11 +41,22 @@ class Rotina:
             raise ErroRotina("Faltou dizer qual é a tarefa. Ex.: pagar boleto amanhã")
         return self._repo.criar_tarefa(nome, data)
 
+    def criar_tarefa_com_data(self, nome: str, data: date | None) -> Tarefa:
+        """Cria a tarefa quando o nome e a data já chegam separados."""
+        if not limpar(nome):
+            raise ErroRotina("Faltou dizer qual é a tarefa.")
+        return self._repo.criar_tarefa(limpar(nome), data)
+
     def criar_habito(self, texto: str) -> Habito:
         nome, virada = extrair_virada(texto)
         if not nome:
             raise ErroRotina("Faltou o nome do hábito. Ex.: /habito Duolingo inglês")
         return self._repo.criar_habito(nome, virada or time(0))
+
+    def criar_habito_com_virada(self, nome: str, virada: time | None) -> Habito:
+        if not limpar(nome):
+            raise ErroRotina("Faltou o nome do hábito.")
+        return self._repo.criar_habito(limpar(nome), virada or time(0))
 
     def pendentes(self, agora: datetime) -> Lista:
         """O que falta hoje: hábitos não feitos e tarefas com data até hoje."""
@@ -63,9 +74,17 @@ class Rotina:
         habitos = [self._situacao(habito, agora) for habito in self._repo.listar_habitos()]
         return Lista(habitos, tarefas)
 
-    def concluir(self, item_id: int, agora: datetime) -> SituacaoHabito | Tarefa:
+    def concluir(
+        self, item_id: int, agora: datetime, dia: date | None = None
+    ) -> SituacaoHabito | Tarefa:
+        """Conclui o item. Com "dia", o hábito só é marcado se ainda for aquele dia."""
         item = self._buscar(item_id)
         if isinstance(item, Habito):
+            if dia is not None and dia != dia_do_habito(agora, item.virada):
+                raise ErroRotina(
+                    f'Esse botão de "{item.nome}" é de outro dia. '
+                    f"Para marcar agora, use /concluir {item.id}."
+                )
             if self._situacao(item, agora).feito:
                 raise ErroRotina(f'"{item.nome}" já estava feito.')
             self._repo.marcar(item.id, dia_do_habito(agora, item.virada))
@@ -93,12 +112,34 @@ class Rotina:
             raise ErroRotina("Faltou o novo texto. Ex.: /editar 3 pagar boleto sexta")
         if isinstance(item, Habito):
             nome, virada = extrair_virada(texto)
-            nova_virada = item.virada if virada is None else virada
-            return self._salvar(replace(item, nome=nome or item.nome, virada=nova_virada))
+            return self.alterar(item_id, nome=nome, virada=virada)
         if limpar(texto).lower() == "sem data":
-            return self._salvar(replace(item, data=None))
+            return self.alterar(item_id, sem_data=True)
         nome, data = extrair_data(texto, data_local(agora))
-        return self._salvar(replace(item, nome=nome or item.nome, data=data or item.data))
+        return self.alterar(item_id, nome=nome, data=data)
+
+    def alterar(
+        self,
+        item_id: int,
+        nome: str = "",
+        data: date | None = None,
+        virada: time | None = None,
+        sem_data: bool = False,
+    ) -> Item:
+        """Muda só os campos informados."""
+        item = self._buscar(item_id)
+        nome = limpar(nome) or item.nome
+        if isinstance(item, Habito):
+            if data or sem_data:
+                raise ErroRotina(f'"{item.nome}" é um hábito e não tem data.')
+            return self._salvar(
+                replace(item, nome=nome, virada=item.virada if virada is None else virada)
+            )
+        if virada is not None:
+            raise ErroRotina(f'"{item.nome}" é uma tarefa e não tem horário de virada.')
+        return self._salvar(
+            replace(item, nome=nome, data=None if sem_data else data or item.data)
+        )
 
     def apagar(self, item_id: int) -> Item:
         item = self._buscar(item_id)

@@ -1,0 +1,107 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Bot de rotina no Telegram
+
+Parameters:
+  DonoId:
+    Type: String
+    AllowedPattern: "[0-9]+"
+    Description: Seu ID no Telegram. O bot ignora qualquer outra pessoa.
+  Modelo:
+    Type: String
+    Default: amazon.nova-2-lite-v1:0
+    Description: Modelo do Bedrock, sem o prefixo de regiao.
+
+Resources:
+  Tabela:
+    Type: AWS::DynamoDB::Table
+    # Apagar a stack nao apaga os dados.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: expira_em
+        Enabled: true
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /bot-rotina/lambda
+      RetentionInDays: 14
+
+  Funcao:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/
+      Handler: rotina.lambda_handler.handler
+      Runtime: python3.12
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 55
+      LoggingConfig:
+        LogGroup: !Ref Logs
+      EventInvokeConfig:
+        # Um aviso atrasado mais de 10 minutos nao vale mais a pena.
+        MaximumEventAgeInSeconds: 600
+        MaximumRetryAttempts: 1
+      FunctionUrlConfig:
+        # O Telegram nao assina chamadas na AWS: quem protege e o segredo do webhook.
+        AuthType: NONE
+      Environment:
+        Variables:
+          TABELA: !Ref Tabela
+          DONO_ID: !Ref DonoId
+          MODELO: !Sub us.${Modelo}
+          PARAMETRO_TOKEN: /bot-rotina/telegram-token
+          PARAMETRO_SEGREDO: /bot-rotina/webhook-segredo
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:BatchWriteItem
+                - dynamodb:Query
+              Resource: !GetAtt Tabela.Arn
+            - Effect: Allow
+              Action: ssm:GetParameters
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bot-rotina/*
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.${Modelo}
+                - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/${Modelo}
+      Events:
+        Avisos:
+          Type: ScheduleV2
+          Properties:
+            Description: Chama o bot de hora em hora; o codigo decide o que avisar
+            ScheduleExpression: cron(0 8-23 * * ? *)
+            ScheduleExpressionTimezone: America/Sao_Paulo
+            Input: '{"origem": "agendamento"}'
+            RetryPolicy:
+              MaximumEventAgeInSeconds: 600
+              MaximumRetryAttempts: 2
+
+Outputs:
+  Url:
+    Value: !GetAtt FuncaoUrl.FunctionUrl
+  Tabela:
+    Value: !Ref Tabela
+  Funcao:
+    Value: !Ref Funcao

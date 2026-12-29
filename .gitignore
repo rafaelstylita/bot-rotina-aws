@@ -8,6 +8,10 @@
 *.db-wal
 *.db-shm
 
+# Pacote enviado para a AWS
+build/
+.aws-sam/
+
 # Python
 .venv/
 __pycache__/

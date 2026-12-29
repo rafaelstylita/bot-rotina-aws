@@ -49,6 +49,17 @@ class RepositorioSQLite:
             )
         return Tarefa(cursor.lastrowid, nome, data)
 
+    def listar_tudo(self) -> list[Item]:
+        """Inclui as tarefas concluídas. Usado para migrar para outro banco."""
+        return [_para_item(linha) for linha in self._con.execute("SELECT * FROM itens ORDER BY id")]
+
+    def ultimo_numero(self) -> int:
+        """O maior número já usado, mesmo que o item tenha sido apagado."""
+        linha = self._con.execute(
+            "SELECT seq FROM sqlite_sequence WHERE name = 'itens'"
+        ).fetchone()
+        return linha["seq"] if linha else 0
+
     def buscar(self, item_id: int) -> Item | None:
         linha = self._con.execute("SELECT * FROM itens WHERE id = ?", (item_id,)).fetchone()
         return _para_item(linha) if linha else None
