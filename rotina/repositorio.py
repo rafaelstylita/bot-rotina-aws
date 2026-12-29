@@ -22,7 +22,7 @@ class Repositorio(Protocol):
     def listar_tarefas_abertas(self) -> list[Tarefa]: ...
 
     def salvar(self, item: Item) -> None:
-        """Atualiza um item que já existe."""
+        """Atualiza um item que já existe. Pode trocar hábito por tarefa e vice-versa."""
 
     def apagar(self, item_id: int) -> None:
         """Apaga o item e, se for hábito, as conclusões dele."""

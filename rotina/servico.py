@@ -141,6 +141,35 @@ class Rotina:
             replace(item, nome=nome, data=None if sem_data else data or item.data)
         )
 
+    def virar_tarefa(self, item_id: int, agora: datetime, data: date | None = None) -> Tarefa:
+        """Transforma o hábito em tarefa, com o mesmo número. Sem data, fica para hoje."""
+        habito = self._buscar(item_id)
+        if isinstance(habito, Tarefa):
+            raise ErroRotina(f'"{habito.nome}" já é uma tarefa.')
+        dia = dia_do_habito(agora, habito.virada)
+        conclusoes = self._repo.conclusoes(habito.id)
+        if conclusoes - {dia}:
+            raise ErroRotina(
+                f'"{habito.nome}" já tem dias anteriores marcados, que seriam perdidos. '
+                f"Se quiser mesmo, use /apagar {habito.id} e crie uma tarefa."
+            )
+        tarefa = Tarefa(
+            habito.id, habito.nome, data or data_local(agora), agora if conclusoes else None
+        )
+        self._salvar(tarefa)
+        self._repo.desmarcar(habito.id, dia)
+        return tarefa
+
+    def virar_habito(self, item_id: int, agora: datetime) -> Habito:
+        """Transforma a tarefa em hábito, com o mesmo número."""
+        tarefa = self._buscar(item_id)
+        if isinstance(tarefa, Habito):
+            raise ErroRotina(f'"{tarefa.nome}" já é um hábito.')
+        habito = self._salvar(Habito(tarefa.id, tarefa.nome))
+        if tarefa.concluida_em and data_local(tarefa.concluida_em) == data_local(agora):
+            self._repo.marcar(habito.id, data_local(agora))
+        return habito
+
     def juntar(self, item_id: int, outro_id: int, agora: datetime) -> SituacaoHabito:
         """Faz dois hábitos dividirem a sequência: fazer um dos dois já mantém o dia."""
         if item_id == outro_id:

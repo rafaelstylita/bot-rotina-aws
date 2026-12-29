@@ -39,6 +39,7 @@ def test_executa_varias_acoes(pedir, rotina, repo):
         ("concluir", {"numero": 1}),
         ("criar_tarefa", {"nome": "pagar luz", "data": "2027-01-15"}),
         ("criar_habito", {"nome": "Ler", "virada": "21:00"}),
+        texto="já fiz o duolingo, pagar luz dia 15 e criar o hábito ler às 21h",
     )
     assert "✅ 1. Duolingo" in resposta
     assert "➕ Tarefa criada\n2. pagar luz · sexta, 15/01" in resposta
@@ -123,3 +124,22 @@ def test_lista_de_hoje_leva_os_itens_para_os_botoes(rotina):
     assert not listas(("concluir", {"numero": 1}), hoje).habitos
     assert listas(("listar_dia", {"data": "2026-12-29"})) is None
     assert listas(("listar_tudo", {})) is None
+
+
+@pytest.mark.parametrize("texto", ["quero ler todo dia", "hábito novo: ler", "ler toda noite"])
+def test_habito_so_e_criado_com_pista_no_texto(pedir, repo, texto):
+    pedir(("criar_habito", {"nome": "ler"}), texto=texto)
+    assert [h.nome for h in repo.listar_habitos()] == ["ler"]
+
+
+def test_sem_pista_de_habito_vira_tarefa_com_a_data_do_texto(pedir, repo):
+    acao = ("criar_habito", {"nome": "estudar inglês"})
+    assert "Tarefa criada" in pedir(acao, texto="estudar ingles hoje")[0]
+    assert repo.listar_habitos() == []
+    assert repo.listar_tarefas_abertas()[0].data == date(2026, 12, 28)
+
+
+def test_corrige_o_tipo_do_item(pedir, rotina):
+    rotina.criar_habito("estudar inglês")
+    assert "Agora é uma tarefa" in pedir(("virar_tarefa", {"numero": 1}))[0]
+    assert "Agora é um hábito" in pedir(("virar_habito", {"numero": 1}))[0]

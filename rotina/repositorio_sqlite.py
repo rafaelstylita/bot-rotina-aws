@@ -82,12 +82,14 @@ class RepositorioSQLite:
         with self._con:
             if isinstance(item, Habito):
                 self._con.execute(
-                    "UPDATE itens SET nome = ?, virada = ?, grupo = ? WHERE id = ?",
+                    "UPDATE itens SET tipo = 'habito', nome = ?, virada = ?, grupo = ?,"
+                    " data = NULL, concluida_em = NULL WHERE id = ?",
                     (item.nome, item.virada.isoformat(), item.grupo, item.id),
                 )
             else:
                 self._con.execute(
-                    "UPDATE itens SET nome = ?, data = ?, concluida_em = ? WHERE id = ?",
+                    "UPDATE itens SET tipo = 'tarefa', nome = ?, data = ?, concluida_em = ?,"
+                    " virada = NULL, grupo = NULL WHERE id = ?",
                     (item.nome, _para_texto(item.data), _para_texto(item.concluida_em), item.id),
                 )
 

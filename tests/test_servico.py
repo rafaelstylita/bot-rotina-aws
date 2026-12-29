@@ -161,3 +161,30 @@ def test_juntar_grupos_leva_todos_e_recusa_o_que_nao_faz_sentido(rotina):
     for par in ((ids[0], ids[0]), (ids[0], tarefa.id), (ids[0], 99)):
         with pytest.raises(ErroRotina):
             rotina.juntar(*par, em(28))
+
+
+def test_habito_vira_tarefa_e_volta(rotina, repo):
+    habito = rotina.criar_habito("estudar inglês 21h")
+    aberta = rotina.virar_tarefa(habito.id, em(28))
+    assert (aberta.id, aberta.data, aberta.concluida_em) == (habito.id, date(2026, 12, 28), None)
+    assert repo.listar_tarefas_abertas() == [aberta] and repo.listar_habitos() == []
+    rotina.concluir(habito.id, em(28))
+    de_volta = rotina.virar_habito(habito.id, em(28, 15))
+    assert repo.listar_habitos() == [de_volta]
+    assert rotina.todas(em(28)).habitos[0].feito
+
+
+def test_habito_feito_hoje_vira_tarefa_concluida(rotina, repo):
+    habito = rotina.criar_habito("estudar inglês")
+    rotina.concluir(habito.id, em(28))
+    rotina.virar_tarefa(habito.id, em(28, 15))
+    assert repo.buscar(habito.id).concluida_em == em(28, 15)
+    assert repo.conclusoes(habito.id) == set()
+
+
+def test_habito_com_historico_nao_vira_tarefa(rotina, repo):
+    habito = rotina.criar_habito("Duolingo")
+    rotina.concluir(habito.id, em(27))
+    with pytest.raises(ErroRotina, match="seriam perdidos"):
+        rotina.virar_tarefa(habito.id, em(28))
+    assert repo.listar_habitos() == [habito]

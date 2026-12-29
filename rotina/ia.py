@@ -4,6 +4,7 @@ A IA só escolhe a ação e os dados. Quem valida, executa e escreve a resposta 
 """
 
 import logging
+import re
 from datetime import date, datetime, time, timedelta
 
 from botocore.exceptions import BotoCoreError, ClientError
@@ -18,12 +19,18 @@ from rotina.comandos import (
     mostrar_dia,
     responder,
 )
-from rotina.datas import data_local
+from rotina.datas import data_local, extrair_data
 from rotina.modelos import ErroRotina
 from rotina.servico import Rotina
 
 LIMITE_DO_TEXTO = 500
 _LIMITE_DE_ACOES = 10
+
+# Sem uma destas pistas, o que a pessoa pede é uma tarefa, mesmo que a IA ache que é hábito.
+_PISTA_DE_HABITO = re.compile(
+    r"h[áa]bito|todos? (os )?dias?|toda (manh[ãa]|tarde|noite)|cada dia|di[áa]ri|sempre",
+    re.IGNORECASE,
+)
 
 _NAO_ENTENDI = "Não entendi. Para criar uma tarefa, use /tarefa TEXTO. Veja também /ajuda."
 _FORA_DO_AR = (
@@ -37,6 +44,9 @@ Escolha a ferramenta certa para o pedido. Não converse e não invente itens.
 
 - Hábito se repete todo dia. Tarefa é feita uma vez só.
 - Só crie um hábito se a pessoa disser que é um hábito, ou algo de todo dia.
+- "estudar inglês hoje" é uma tarefa com data de hoje, não um hábito.
+- Se ela corrigir o tipo ("não é hábito, é tarefa"), use virar_tarefa ou virar_habito.
+- Se ela corrigir algo sem dizer de qual item fala, é o item mais recente.
 - Se a pessoa disser que já fez algo da lista, conclua o item. Não crie outro.
 - Se ela mencionar vários itens, chame a ferramenta uma vez para cada um.
 - Se não der para saber de qual item ela fala, não chame nenhuma ferramenta.
@@ -77,6 +87,14 @@ _FERRAMENTAS = [
         sem_data={"type": "boolean", "description": "true para tirar a data da tarefa"},
     ),
     _ferramenta(
+        "virar_tarefa", "Corrige um hábito que na verdade é uma tarefa avulsa", ["numero"],
+        numero=_NUMERO, data=_DATA,
+    ),
+    _ferramenta(
+        "virar_habito", "Corrige uma tarefa que na verdade é um hábito", ["numero"],
+        numero=_NUMERO,
+    ),
+    _ferramenta(
         "listar_dia", "Mostra os itens de um dia, como hoje, amanhã ou quarta", ["data"],
         data=_DATA,
     ),
@@ -114,7 +132,7 @@ class InterpreteBedrock:
         acoes = [bloco["toolUse"] for bloco in blocos if "toolUse" in bloco]
         if not acoes or len(acoes) > _LIMITE_DE_ACOES:
             return Resposta(_NAO_ENTENDI)
-        respostas = [como_resposta(_tentar(acao, rotina, agora)) for acao in acoes]
+        respostas = [como_resposta(_tentar(acao, texto, rotina, agora)) for acao in acoes]
         listas = [resposta.lista for resposta in respostas if resposta.lista]
         return Resposta(
             "\n\n".join(resposta.texto for resposta in respostas),
@@ -122,9 +140,9 @@ class InterpreteBedrock:
         )
 
 
-def _tentar(acao: dict, rotina: Rotina, agora: datetime) -> str | Resposta:
+def _tentar(acao: dict, texto: str, rotina: Rotina, agora: datetime) -> str | Resposta:
     try:
-        return _executar(acao["name"], acao["input"], rotina, agora)
+        return _executar(acao["name"], acao["input"], texto, rotina, agora)
     except ErroRotina as erro:
         return str(erro)
     except (KeyError, TypeError, ValueError, AttributeError):
@@ -132,11 +150,16 @@ def _tentar(acao: dict, rotina: Rotina, agora: datetime) -> str | Resposta:
         return _NAO_ENTENDI
 
 
-def _executar(nome: str, dados: dict, rotina: Rotina, agora: datetime) -> str | Resposta:
+def _executar(
+    nome: str, dados: dict, texto: str, rotina: Rotina, agora: datetime
+) -> str | Resposta:
     match nome:
         case "criar_tarefa":
             tarefa = rotina.criar_tarefa_com_data(dados["nome"], _data(dados))
             return confirmar("➕ Tarefa criada", tarefa)
+        case "criar_habito" if not _PISTA_DE_HABITO.search(texto):
+            _, data = extrair_data(texto, data_local(agora))
+            return confirmar("➕ Tarefa criada", rotina.criar_tarefa_com_data(dados["nome"], data))
         case "criar_habito":
             habito = rotina.criar_habito_com_virada(dados["nome"], _virada(dados))
             return confirmar("➕ Hábito criado", habito)
@@ -153,6 +176,11 @@ def _executar(nome: str, dados: dict, rotina: Rotina, agora: datetime) -> str | 
                 sem_data=dados.get("sem_data") is True,
             )
             return confirmar("✏️ Editado", item)
+        case "virar_tarefa":
+            tarefa = rotina.virar_tarefa(_numero(dados), agora, _data(dados))
+            return confirmar("🔄 Agora é uma tarefa", tarefa)
+        case "virar_habito":
+            return confirmar("🔄 Agora é um hábito", rotina.virar_habito(_numero(dados), agora))
         case "listar_dia":
             return mostrar_dia(rotina, _data(dados) or data_local(agora), agora)
         case "listar_tudo":
@@ -193,4 +221,8 @@ def _contexto(rotina: Rotina, agora: datetime) -> str:
         for s in tudo.habitos
     ]
     itens += [f"{t.id}. tarefa: {t.nome} ({t.data or 'sem data'})" for t in tudo.tarefas]
-    return "\n".join(["Calendário:", *calendario, "", "Itens:", *(itens or ["nenhum"])])
+    numeros = [s.habito.id for s in tudo.habitos] + [t.id for t in tudo.tarefas]
+    recente = [f"Item mais recente: {max(numeros)}"] if numeros else []
+    return "\n".join(
+        ["Calendário:", *calendario, "", "Itens:", *(itens or ["nenhum"]), *recente]
+    )
