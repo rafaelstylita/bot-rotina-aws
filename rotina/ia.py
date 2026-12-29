@@ -13,6 +13,7 @@ from rotina.comandos import (
     dia_curto,
     mostrar_conclusao,
     mostrar_desfeito,
+    mostrar_dia,
     responder,
 )
 from rotina.datas import data_local
@@ -38,7 +39,8 @@ Escolha a ferramenta certa para o pedido. Não converse e não invente itens.
 - Se ela mencionar vários itens, chame a ferramenta uma vez para cada um.
 - Se não der para saber de qual item ela fala, não chame nenhuma ferramenta.
 - Um afazer novo, como "comprar pão", é uma tarefa nova.
-- Só informe a data se a pessoa disser uma. Use o calendário abaixo.
+- Para listar sem um dia definido, use a data de hoje.
+- Ao criar ou editar, só informe a data se a pessoa disser uma. Use o calendário abaixo.
 - No nome da tarefa, não inclua a data nem expressões como "me lembra de".
 
 {contexto}"""
@@ -72,8 +74,11 @@ _FERRAMENTAS = [
         numero=_NUMERO, nome=_NOME, data=_DATA, virada=_VIRADA,
         sem_data={"type": "boolean", "description": "true para tirar a data da tarefa"},
     ),
-    _ferramenta("listar_hoje", "Mostra o que falta hoje", []),
-    _ferramenta("listar_tudo", "Mostra todos os itens", []),
+    _ferramenta(
+        "listar_dia", "Mostra os itens de um dia, como hoje, amanhã ou quarta", ["data"],
+        data=_DATA,
+    ),
+    _ferramenta("listar_tudo", "Mostra todos os itens, de todos os dias", []),
     _ferramenta("apagar", "A pessoa quer apagar um item", ["numero"], numero=_NUMERO),
 ]
 
@@ -139,8 +144,8 @@ def _executar(nome: str, dados: dict, rotina: Rotina, agora: datetime) -> str:
                 sem_data=dados.get("sem_data") is True,
             )
             return "Editado: " + descrever(item)
-        case "listar_hoje":
-            return responder("/hoje", rotina, agora)
+        case "listar_dia":
+            return mostrar_dia(rotina, _data(dados) or data_local(agora), agora)
         case "listar_tudo":
             return responder("/todas", rotina, agora)
         case "apagar":

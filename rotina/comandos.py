@@ -100,6 +100,27 @@ def _mostrar_hoje(lista: Lista, hoje: date) -> str:
     return mostrar_lista(f"Hoje, {dia_curto(hoje)}", lista, hoje)
 
 
+def mostrar_dia(rotina: Rotina, dia: date, agora: datetime) -> str:
+    """O que está previsto para um dia: todos os hábitos e as tarefas com aquela data."""
+    hoje = data_local(agora)
+    if dia == hoje:
+        return _mostrar_hoje(rotina.pendentes(agora), hoje)
+    if dia < hoje:
+        raise ErroRotina("Só consigo listar de hoje em diante.")
+    tudo = rotina.todas(agora)
+    # A sequência fica de fora: até lá ela ainda pode mudar.
+    habitos = [f"[{s.habito.id}] {s.habito.nome}" for s in tudo.habitos]
+    tarefas = [f"[{t.id}] {t.nome}" for t in tudo.tarefas if t.data == dia]
+    titulo = dia_curto(dia).capitalize()
+    if not habitos and not tarefas:
+        return f"{titulo}: nada previsto."
+    linhas = [titulo]
+    if habitos:
+        linhas += ["", "Hábitos", *habitos]
+    linhas += ["", "Tarefas", *(tarefas or ["nenhuma"])]
+    return "\n".join(linhas)
+
+
 def _mostrar_todas(lista: Lista, hoje: date) -> str:
     if not lista.habitos and not lista.tarefas:
         return "Nenhum hábito nem tarefa aberta."

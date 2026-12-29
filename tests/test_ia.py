@@ -52,7 +52,7 @@ def test_edita_desfaz_e_lista(pedir, rotina, repo):
     assert repo.buscar(1).data is None
     rotina.concluir(1, em(28))
     assert "Tarefa reaberta" in pedir(("desfazer", {"numero": 1}))[0]
-    assert "nada pendente" in pedir(("listar_hoje", {}))[0]
+    assert "nada pendente" in pedir(("listar_dia", {"data": "2026-12-28"}))[0]
     assert "boleto da luz" in pedir(("listar_tudo", {}))[0]
 
 
@@ -95,3 +95,15 @@ def test_modelo_recebe_datas_e_itens(pedir, rotina):
     assert "2026-12-29 terça, 29/12 amanhã" in sistema
     assert "1. hábito: Duolingo (não feito)" in sistema
     assert "2. tarefa: boleto (2027-01-01)" in sistema
+
+
+def test_lista_o_dia_pedido(pedir, rotina):
+    rotina.criar_habito("Duolingo")
+    rotina.concluir(1, em(28))
+    for texto in ("de hoje hoje", "de amanhã amanhã", "sem data"):
+        rotina.criar_tarefa(texto, em(28))
+    assert pedir(("listar_dia", {"data": "2026-12-29"}))[0] == (
+        "Terça, 29/12\n\nHábitos\n[1] Duolingo\n\nTarefas\n[3] de amanhã"
+    )
+    assert "Tarefas\nnenhuma" in pedir(("listar_dia", {"data": "2026-12-30"}))[0]
+    assert "de hoje em diante" in pedir(("listar_dia", {"data": "2026-12-27"}))[0]
