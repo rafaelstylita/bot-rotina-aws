@@ -1,12 +1,19 @@
 # Segredos
 .env
 .env.*
+*.env
+*.pem
+*.key
+samconfig.toml
+.claude/settings.local.json
 
 # Banco de dados local
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite3
 
 # Pacote enviado para a AWS
 build/
@@ -17,3 +24,12 @@ build/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Registros, cópias e capturas de tela (para incluir uma imagem: git add -f)
+*.log
+*.bak
+*.bundle
+*backup*.json
+*.png
+*.jpg
+*.jpeg
