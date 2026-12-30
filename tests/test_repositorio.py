@@ -83,7 +83,7 @@ def test_migrar_mantem_numeros_e_sequencias(repo_sqlite, repo_dynamodb):
     assert repo_dynamodb.criar_tarefa("nova", None).id == 4
 
 
-def test_banco_antigo_ganha_a_coluna_de_grupo(tmp_path):
+def test_banco_antigo_ganha_as_colunas_novas(tmp_path):
     caminho = tmp_path / "antigo.db"
     antigo = sqlite3.connect(caminho)
     antigo.executescript(
@@ -93,5 +93,16 @@ def test_banco_antigo_ganha_a_coluna_de_grupo(tmp_path):
     )
     antigo.close()
     repo = RepositorioSQLite(caminho)
-    assert repo.listar_habitos()[0].grupo is None
+    antigo = repo.listar_habitos()[0]
+    assert antigo.grupo is None and antigo.conta_sequencia
+    assert not repo.criar_habito("Claude", time(0)).conta_sequencia
     repo.fechar()
+
+
+def test_sequencia_e_gravada(repo):
+    com = repo.criar_habito("AWS", time(21), True)
+    sem = repo.criar_habito("Claude", time(0))
+    assert repo.listar_habitos() == [com, sem]
+    repo.salvar(replace(com, conta_sequencia=False))
+    repo.salvar(replace(sem, conta_sequencia=True))
+    assert [h.conta_sequencia for h in repo.listar_habitos()] == [False, True]

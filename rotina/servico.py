@@ -1,19 +1,23 @@
 """As regras do bot. Não conhece SQLite, terminal nem Telegram."""
 
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from rotina.datas import (
     calcular_sequencia,
     data_local,
     dia_do_habito,
     extrair_data,
+    extrair_sequencia,
     extrair_virada,
     limpar,
     mesmo_nome,
 )
 from rotina.modelos import ErroRotina, Habito, Item, Tarefa
 from rotina.repositorio import Repositorio
+
+
+_LIMITE_DA_SEQUENCIA = 1000
 
 
 @dataclass(frozen=True)
@@ -23,7 +27,7 @@ class SituacaoHabito:
     habito: Habito
     dia: date
     feito: bool
-    sequencia: int
+    sequencia: int | None  # None quando o hábito não conta sequência.
 
 
 @dataclass(frozen=True)
@@ -55,12 +59,15 @@ class Rotina:
         return self._repo.criar_tarefa(limpar(nome), data)
 
     def criar_habito(self, texto: str) -> Habito:
+        texto, sequencia = extrair_sequencia(texto)
         nome, virada = extrair_virada(texto)
         if not nome:
             raise ErroRotina("Faltou o nome do hábito. Ex.: /habito Duolingo inglês")
-        return self.criar_habito_com_virada(nome, virada)
+        return self.criar_habito_com_virada(nome, virada, sequencia is True)
 
-    def criar_habito_com_virada(self, nome: str, virada: time | None) -> Habito:
+    def criar_habito_com_virada(
+        self, nome: str, virada: time | None, conta_sequencia: bool = False
+    ) -> Habito:
         if not limpar(nome):
             raise ErroRotina("Faltou o nome do hábito.")
         for habito in self._repo.listar_habitos():
@@ -68,7 +75,7 @@ class Rotina:
                 raise ErroRotina(
                     f'Você já tem o hábito "{habito.nome}": é o item {habito.id}. Não criei outro.'
                 )
-        return self._repo.criar_habito(limpar(nome), virada or time(0))
+        return self._repo.criar_habito(limpar(nome), virada or time(0), conta_sequencia)
 
     def pendentes(self, agora: datetime) -> Lista:
         """O que falta hoje: hábitos não feitos e tarefas com data até hoje."""
@@ -105,6 +112,43 @@ class Rotina:
             raise ErroRotina(f'"{item.nome}" já estava concluída.')
         return self._salvar(replace(item, concluida_em=agora))
 
+    def concluir_sem_somar(self, item_id: int, agora: datetime) -> SituacaoHabito | Tarefa:
+        """Conclui o hábito, mas deixa a sequência com o mesmo total de antes."""
+        item = self._buscar(item_id)
+        if isinstance(item, Tarefa) or not item.conta_sequencia:
+            return self.concluir(item_id, agora)
+        antes = self._situacao(item, agora)
+        if antes.feito:
+            raise ErroRotina(
+                f'"{item.nome}" já estava feito para {antes.dia:%d/%m}, com sequência de '
+                f"{antes.sequencia}. Para corrigir o total, use /sequencia {item.id} DIAS."
+            )
+        self.concluir(item_id, agora)
+        return self.definir_sequencia(item_id, max(antes.sequencia, 1), agora)
+
+    def definir_sequencia(self, item_id: int, dias: int, agora: datetime) -> SituacaoHabito:
+        """Acerta o total de dias seguidos, sem mudar se o dia atual está feito ou não."""
+        habito = self._buscar_habito(item_id)
+        if not 0 <= dias <= _LIMITE_DA_SEQUENCIA:
+            raise ErroRotina(f"Use um total de 0 a {_LIMITE_DA_SEQUENCIA} dias.")
+        if not habito.conta_sequencia:
+            habito = self._salvar(replace(habito, conta_sequencia=True))
+        situacao = self._situacao(habito, agora)
+        # O dia atual já entra na conta se o hábito, ou outro do grupo, está feito.
+        juntos = self._repo.conclusoes(habito.id) | self._conclusoes_do_grupo(habito)
+        ultimo = situacao.dia if situacao.dia in juntos else situacao.dia - timedelta(days=1)
+        if ultimo == situacao.dia and dias == 0:
+            raise ErroRotina(f'"{habito.nome}" já está feito: a sequência é de pelo menos 1 dia.')
+        for volta in range(dias):
+            dia = ultimo - timedelta(days=volta)
+            if dia not in juntos:
+                self._repo.marcar(habito.id, dia)
+        # Um dia vazio antes do primeiro encerra a contagem ali.
+        for outro in self._repo.listar_habitos():
+            if outro.id == habito.id or (habito.grupo and outro.grupo == habito.grupo):
+                self._repo.desmarcar(outro.id, ultimo - timedelta(days=dias))
+        return self._situacao(habito, agora)
+
     def desfazer(self, item_id: int, agora: datetime) -> SituacaoHabito | Tarefa:
         """Reabre a tarefa ou desmarca o hábito no dia atual dele."""
         item = self._buscar(item_id)
@@ -118,13 +162,14 @@ class Rotina:
         return self._salvar(replace(item, concluida_em=None))
 
     def editar(self, item_id: int, texto: str, agora: datetime) -> Item:
-        """Muda só o que veio no texto: o nome, a data (ou a virada) ou os dois."""
+        """Muda só o que veio no texto: nome, data, virada ou sequência."""
         item = self._buscar(item_id)
         if not limpar(texto):
             raise ErroRotina("Faltou o novo texto. Ex.: /editar 3 pagar boleto sexta")
         if isinstance(item, Habito):
+            texto, sequencia = extrair_sequencia(texto)
             nome, virada = extrair_virada(texto)
-            return self.alterar(item_id, nome=nome, virada=virada)
+            return self.alterar(item_id, nome=nome, virada=virada, sequencia=sequencia)
         if limpar(texto).lower() == "sem data":
             return self.alterar(item_id, sem_data=True)
         nome, data = extrair_data(texto, data_local(agora))
@@ -137,6 +182,7 @@ class Rotina:
         data: date | None = None,
         virada: time | None = None,
         sem_data: bool = False,
+        sequencia: bool | None = None,
     ) -> Item:
         """Muda só os campos informados."""
         item = self._buscar(item_id)
@@ -145,8 +191,15 @@ class Rotina:
             if data or sem_data:
                 raise ErroRotina(f'"{item.nome}" é um hábito e não tem data.')
             return self._salvar(
-                replace(item, nome=nome, virada=item.virada if virada is None else virada)
+                replace(
+                    item,
+                    nome=nome,
+                    virada=item.virada if virada is None else virada,
+                    conta_sequencia=item.conta_sequencia if sequencia is None else sequencia,
+                )
             )
+        if sequencia is not None:
+            raise ErroRotina(f'"{item.nome}" é uma tarefa. Só hábitos têm sequência.')
         if virada is not None:
             raise ErroRotina(f'"{item.nome}" é uma tarefa e não tem horário de virada.')
         return self._salvar(
@@ -192,7 +245,7 @@ class Rotina:
         if outro.grupo and outro.grupo != grupo:
             juntos += [h for h in self._repo.listar_habitos() if h.grupo == outro.grupo]
         for item in juntos:
-            self._salvar(replace(item, grupo=grupo))
+            self._salvar(replace(item, grupo=grupo, conta_sequencia=True))
         return self._situacao(self._buscar_habito(item_id), agora)
 
     def separar(self, item_id: int, agora: datetime) -> SituacaoHabito:
@@ -227,12 +280,10 @@ class Rotina:
     def _situacao(self, habito: Habito, agora: datetime) -> SituacaoHabito:
         dia = dia_do_habito(agora, habito.virada)
         conclusoes = self._repo.conclusoes(habito.id)
-        return SituacaoHabito(
-            habito,
-            dia,
-            dia in conclusoes,
-            calcular_sequencia(conclusoes | self._conclusoes_do_grupo(habito), dia),
-        )
+        sequencia = None
+        if habito.conta_sequencia:
+            sequencia = calcular_sequencia(conclusoes | self._conclusoes_do_grupo(habito), dia)
+        return SituacaoHabito(habito, dia, dia in conclusoes, sequencia)
 
     def _conclusoes_do_grupo(self, habito: Habito) -> set[date]:
         if habito.grupo is None:

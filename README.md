@@ -12,6 +12,13 @@ Bot pessoal de hábitos e tarefas. Funciona no Telegram, com avisos e texto livr
 
 Item feito para de aparecer. Sem nada pendente, nada é enviado. Para mudar os horários, edite `rotina/avisos.py`; fora do intervalo das 8h às 23h, mude também o agendamento em `template.yaml`.
 
+## Listas e sequência
+
+- "hoje", "amanhã" ou outro dia: hábitos e tarefas daquele dia. Hoje inclui as atrasadas.
+- "sem data" ou `/semdata`: só as tarefas sem data.
+- "todas": hábitos, tarefas agrupadas por dia e as sem data.
+- Só conta sequência de dias o hábito criado com a palavra "sequência". Ex.: `/habito Duolingo com sequência`. Para mudar depois: `/editar N com sequência` ou `/editar N sem sequência`. Para corrigir o total: `/sequencia N DIAS`.
+
 ## Usar no terminal
 
 ```bash

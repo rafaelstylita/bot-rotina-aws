@@ -15,6 +15,8 @@ class Habito:
     virada: time = time(0)
     # Hábitos com o mesmo grupo dividem a sequência. O valor é o número de um deles.
     grupo: int | None = None
+    # Só mostra a sequência de dias quem foi criado com a palavra "sequência".
+    conta_sequencia: bool = False
 
 
 @dataclass(frozen=True)

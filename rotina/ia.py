@@ -17,6 +17,8 @@ from rotina.comandos import (
     mostrar_conclusao,
     mostrar_desfeito,
     mostrar_dia,
+    mostrar_sem_data,
+    mostrar_sequencia,
     responder,
 )
 from rotina.datas import data_local, extrair_data
@@ -29,6 +31,26 @@ _LIMITE_DE_ACOES = 10
 # Sem uma destas pistas, o que a pessoa pede é uma tarefa, mesmo que a IA ache que é hábito.
 _PISTA_DE_HABITO = re.compile(
     r"h[áa]bito|todos? (os )?dias?|toda (manh[ãa]|tarde|noite)|cada dia|di[áa]ri|sempre",
+    re.IGNORECASE,
+)
+
+# A IA às vezes põe "hoje" por conta própria. Sem uma destas pistas, a tarefa fica sem data.
+_PISTA_DE_HOJE = re.compile(
+    r"\b(hoje|hj|agora|dia|semana|m[êe]s|est[ae] (noite|tarde|manh[ãa])|daqui|\d{1,2}/\d{1,2}"
+    r"|\d{1,2} de [a-zç]+|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b",
+    re.IGNORECASE,
+)
+# "fazer X" é algo a fazer; só "fiz X" ou "concluir X" dizem que está pronto.
+_COMECA_COM_AFAZER = re.compile(
+    r"(?!(?:concluir|marcar|finalizar|terminar|completar|encerrar|fechar|dar)\b)"
+    r"[a-zà-ÿ]+[aei]r\b",
+    re.IGNORECASE,
+)
+_PISTA_DE_SEQUENCIA = re.compile(r"sequ[êe]ncia", re.IGNORECASE)
+
+# Números que não são de item: datas, horas e contagens de dias.
+_OUTROS_NUMEROS = re.compile(
+    r"\d+/\d+(?:/\d+)?|\d+:\d+|\d+\s*h(?:\d+|oras?)?\b|\bdia\s+\d+|\d+\s+de\s+[a-zç]+|\d+\s+dias?\b",
     re.IGNORECASE,
 )
 
@@ -49,13 +71,28 @@ Escolha a ferramenta certa para o pedido. Não converse e não invente itens.
   e ela quiser apagar só um, escolha o de maior número.
 - Se ela corrigir o tipo ("não é hábito, é tarefa"), use virar_tarefa ou virar_habito.
 - Se ela corrigir algo sem dizer de qual item fala, é o item mais recente.
-- Se a pessoa disser que já fez algo da lista, conclua o item. Não crie outro.
+- Se a pessoa disser que já fez algo da lista ("fiz", "paguei"), conclua o item.
+- Um número solto é o número do item: "13 já feito" conclui o item 13, e nenhum outro,
+  mesmo que ele já apareça como feito. "30/12" é uma data, não um item.
+- Se ela pedir para concluir sem somar ou sem contar na sequência, use concluir com
+  sem_somar.
+- Verbo no infinitivo ("fazer", "pagar", "ligar") é uma tarefa nova, mesmo que exista
+  um item parecido. Não conclua o item.
 - Se ela mencionar vários itens, chame a ferramenta uma vez para cada um.
-- Se não der para saber de qual item ela fala, não chame nenhuma ferramenta.
-- Um afazer novo, como "comprar pão", é uma tarefa nova.
-- Para listar sem um dia definido, use a data de hoje.
+- Um afazer novo é uma tarefa nova, mesmo sem a palavra "tarefa": "comprar pão",
+  "renovar o certificado amanhã", "testar o backup", "marcar revisão do pipeline".
+- Use nao_entendi só para cumprimentos, conversa ou quando não der para saber de qual
+  item ela fala.
+- Para listar sem um dia definido, use a data de hoje. "todas" ou "tudo" é listar_tudo.
+  "sem data" sozinho, ou pedir as tarefas sem data, é listar_sem_data.
 - Ao criar ou editar, só informe a data se a pessoa disser uma. Use o calendário abaixo.
-- No nome da tarefa, não inclua a data nem expressões como "me lembra de".
+  "testar o backup" não tem data: não use a de hoje.
+- Sequência é a contagem de dias seguidos de um hábito. Para ligar ou desligar em um
+  hábito que já existe, use editar com sequencia. Para dizer de quantos dias ela é
+  ("a sequência do duolingo é 5"), use definir_sequencia.
+- No nome da tarefa, mantenha todas as palavras da pessoa: o verbo ("testar o backup",
+  não "backup") e de quem, para quem ou do que é ("renovar certificado site"). Tire só a
+  data e expressões como "me lembra de".
 
 {contexto}"""
 
@@ -78,15 +115,34 @@ _VIRADA = {
     "type": "string",
     "description": "Hora em que o dia do hábito vira, HH:MM. Só se a pessoa disser.",
 }
+_SEQUENCIA = {
+    "type": "boolean",
+    "description": "true se o hábito deve contar sequência, false se não. Só se a pessoa disser.",
+}
 _FERRAMENTAS = [
     _ferramenta("criar_tarefa", "Cria uma tarefa", ["nome"], nome=_NOME, data=_DATA),
-    _ferramenta("criar_habito", "Cria um hábito diário", ["nome"], nome=_NOME, virada=_VIRADA),
-    _ferramenta("concluir", "Marca um item como feito", ["numero"], numero=_NUMERO),
+    _ferramenta(
+        "criar_habito", "Cria um hábito diário", ["nome"],
+        nome=_NOME, virada=_VIRADA, sequencia=_SEQUENCIA,
+    ),
+    _ferramenta(
+        "concluir", "Marca um item como feito", ["numero"],
+        numero=_NUMERO,
+        sem_somar={
+            "type": "boolean",
+            "description": "true se a pessoa pedir para não somar na sequência",
+        },
+    ),
     _ferramenta("desfazer", "Desfaz a conclusão de um item", ["numero"], numero=_NUMERO),
     _ferramenta(
-        "editar", "Muda o nome, a data ou a virada de um item", ["numero"],
-        numero=_NUMERO, nome=_NOME, data=_DATA, virada=_VIRADA,
+        "editar", "Muda o nome, a data, a virada ou a sequência de um item", ["numero"],
+        numero=_NUMERO, nome=_NOME, data=_DATA, virada=_VIRADA, sequencia=_SEQUENCIA,
         sem_data={"type": "boolean", "description": "true para tirar a data da tarefa"},
+    ),
+    _ferramenta(
+        "definir_sequencia", "Corrige o total de dias seguidos de um hábito",
+        ["numero", "dias"],
+        numero=_NUMERO, dias={"type": "integer", "description": "Total de dias seguidos"},
     ),
     _ferramenta(
         "virar_tarefa", "Corrige um hábito que na verdade é uma tarefa avulsa", ["numero"],
@@ -100,11 +156,13 @@ _FERRAMENTAS = [
         "listar_dia", "Mostra os itens de um dia, como hoje, amanhã ou quarta", ["data"],
         data=_DATA,
     ),
+    _ferramenta("listar_sem_data", "Mostra só as tarefas sem data", []),
     _ferramenta("listar_tudo", "Mostra todos os itens, de todos os dias", []),
     _ferramenta(
         "apagar", "Apaga, remove, exclui ou cancela um item da lista", ["numero"],
         numero=_NUMERO,
     ),
+    _ferramenta("nao_entendi", "Conversa ou pedido que nenhuma outra ferramenta atende", []),
 ]
 
 
@@ -124,7 +182,8 @@ class InterpreteBedrock:
                 modelId=self._modelo,
                 system=[{"text": _INSTRUCOES.format(contexto=_contexto(rotina, agora))}],
                 messages=[{"role": "user", "content": [{"text": texto}]}],
-                toolConfig={"tools": _FERRAMENTAS},
+                # "any" obriga a IA a escolher uma ferramenta em vez de só conversar.
+                toolConfig={"tools": _FERRAMENTAS, "toolChoice": {"any": {}}},
                 inferenceConfig={"maxTokens": 800, "temperature": 0},
             )
         except (BotoCoreError, ClientError):
@@ -139,6 +198,11 @@ class InterpreteBedrock:
             return Resposta(_NAO_ENTENDI)
         if sum(acao["name"] in ("virar_tarefa", "virar_habito") for acao in acoes) > 1:
             return Resposta("De qual item você fala? Diga o número. Ex.: o 3 é uma tarefa")
+        if _errou_o_item(acoes, texto, rotina, agora):
+            return Resposta(
+                "Fiquei em dúvida sobre o item e não mudei nada. "
+                "Use o comando com o número. Ex.: /concluir 3"
+            )
         respostas = [como_resposta(_tentar(acao, texto, rotina, agora)) for acao in acoes]
         listas = [resposta.lista for resposta in respostas if resposta.lista]
         return Resposta(
@@ -146,6 +210,17 @@ class InterpreteBedrock:
             listas[-1] if listas else None,
             tuple(item for resposta in respostas for item in resposta.apagar),
         )
+
+
+def _errou_o_item(acoes: list[dict], texto: str, rotina: Rotina, agora: datetime) -> bool:
+    """Diz se a pessoa citou um item pelo número e a IA escolheu outro."""
+    escolhidos = {str(a["input"]["numero"]) for a in acoes if "numero" in a["input"]}
+    if not escolhidos:
+        return False
+    tudo = rotina.todas(agora)
+    existentes = {str(s.habito.id) for s in tudo.habitos} | {str(t.id) for t in tudo.tarefas}
+    citados = set(re.findall(r"\b\d+\b", _OUTROS_NUMEROS.sub(" ", texto))) & existentes
+    return bool(citados) and not escolhidos <= citados
 
 
 def _tentar(acao: dict, texto: str, rotina: Rotina, agora: datetime) -> str | Resposta:
@@ -163,25 +238,38 @@ def _executar(
 ) -> str | Resposta:
     match nome:
         case "criar_tarefa":
-            tarefa = rotina.criar_tarefa_com_data(dados["nome"], _data(dados))
+            tarefa = rotina.criar_tarefa_com_data(
+                dados["nome"], _data_dita(dados, texto, agora)
+            )
             return confirmar("➕ Tarefa criada", tarefa)
         case "criar_habito" if not _PISTA_DE_HABITO.search(texto):
             _, data = extrair_data(texto, data_local(agora))
             return confirmar("➕ Tarefa criada", rotina.criar_tarefa_com_data(dados["nome"], data))
         case "criar_habito":
-            habito = rotina.criar_habito_com_virada(dados["nome"], _virada(dados))
+            habito = rotina.criar_habito_com_virada(
+                dados["nome"], _virada(dados), _sequencia(dados, texto, padrao=True) is True
+            )
             return confirmar("➕ Hábito criado", habito)
+        case "concluir" if _COMECA_COM_AFAZER.match(texto.strip()):
+            return confirmar("➕ Tarefa criada", rotina.criar_tarefa(texto, agora))
         case "concluir":
+            if dados.get("sem_somar") is True and _PISTA_DE_SEQUENCIA.search(texto):
+                return mostrar_conclusao(rotina.concluir_sem_somar(_numero(dados), agora))
             return mostrar_conclusao(rotina.concluir(_numero(dados), agora))
+        case "definir_sequencia":
+            return mostrar_sequencia(
+                rotina.definir_sequencia(_numero(dados), int(dados["dias"]), agora)
+            )
         case "desfazer":
             return mostrar_desfeito(rotina.desfazer(_numero(dados), agora))
         case "editar":
             item = rotina.alterar(
                 _numero(dados),
                 nome=dados.get("nome") or "",
-                data=_data(dados),
+                data=_data_dita(dados, texto, agora),
                 virada=_virada(dados),
                 sem_data=dados.get("sem_data") is True,
+                sequencia=_sequencia(dados, texto),
             )
             return confirmar("✏️ Editado", item)
         case "virar_tarefa":
@@ -191,6 +279,8 @@ def _executar(
             return confirmar("🔄 Agora é um hábito", rotina.virar_habito(_numero(dados), agora))
         case "listar_dia":
             return mostrar_dia(rotina, _data(dados) or data_local(agora), agora)
+        case "listar_sem_data":
+            return mostrar_sem_data(rotina, agora)
         case "listar_tudo":
             return responder("/todas", rotina, agora)
         case "apagar":
@@ -214,6 +304,22 @@ def _numero(dados: dict) -> int:
 
 def _data(dados: dict) -> date | None:
     return date.fromisoformat(dados["data"]) if dados.get("data") else None
+
+
+def _data_dita(dados: dict, texto: str, agora: datetime) -> date | None:
+    """A data que a IA mandou, menos o "hoje" que a pessoa não disse."""
+    data = _data(dados)
+    if data == data_local(agora) and not _PISTA_DE_HOJE.search(texto):
+        return None
+    return data
+
+
+def _sequencia(dados: dict, texto: str, padrao: bool | None = None) -> bool | None:
+    """Só vale se a pessoa escreveu "sequência". O padrão cobre a IA que esqueceu o campo."""
+    if not _PISTA_DE_SEQUENCIA.search(texto):
+        return None
+    valor = dados.get("sequencia")
+    return valor if isinstance(valor, bool) else padrao
 
 
 def _virada(dados: dict) -> time | None:

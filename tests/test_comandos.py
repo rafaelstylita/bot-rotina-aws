@@ -26,23 +26,23 @@ def test_lista_de_hoje(enviar):
 
 
 def test_todas_mostra_habito_feito_e_tarefa_futura(enviar):
-    enviar("/habito Duolingo")
+    enviar("/habito Duolingo com sequência")
     enviar("/concluir 1")
     enviar("reunião sexta")
     resposta = enviar("/todas")
     assert "1. Duolingo · 🔥 1 dia ✅" in resposta
-    assert "2. reunião · sexta, 01/01" in resposta
+    assert "📅 Sexta, 01/01\n2. reunião" in resposta
     assert enviar("/hoje") == "🎉 Hoje · segunda, 28/12\nNada pendente."
 
 
 def test_concluir_desfazer_editar_e_apagar(enviar):
-    enviar("/habito AWS 21h")
+    enviar("/habito AWS sequência 21h")
     assert enviar("/concluir 1", em(28, 21)) == (
         "✅ 1. AWS\n🔥 1 dia · vale para terça, 29/12"
     )
     assert "🔥 0 dias" in enviar("/desfazer 1", em(28, 22))
-    assert enviar("/editar 1 AWS Builder") == "✏️ Editado\n1. AWS Builder · vira às 21:00"
-    assert enviar("/apagar 1") == "🗑️ Apagado\n1. AWS Builder · vira às 21:00"
+    assert enviar("/editar 1 AWS Builder") == "✏️ Editado\n1. AWS Builder · vira às 21:00 · 🔥 conta sequência"
+    assert enviar("/apagar 1") == "🗑️ Apagado\n1. AWS Builder · vira às 21:00 · 🔥 conta sequência"
     assert enviar("/todas") == "Nenhum hábito nem tarefa aberta."
 
 
@@ -88,3 +88,40 @@ def test_juntar_e_separar(enviar):
     assert enviar("/juntar 2 1") == "🔗 Agora dividem a sequência\n🔥 1 dia"
     assert enviar("/separar 2") == "✂️ Sequência própria\n🔥 0 dias"
     assert "Diga o número" in enviar("/juntar 2")
+
+
+def test_todas_separa_por_dia_e_sem_data(enviar):
+    enviar("/habito Duolingo")
+    enviar("/concluir 1", em(29))
+    enviar("luz hoje", em(28))
+    for texto in ("leite", "reunião quinta", "boleto hoje", "pipeline quinta", "backup"):
+        enviar(texto, em(29))
+    assert enviar("/todas", em(29)) == (
+        "🗂️ Tudo\n\n🔁 Hábitos\n1. Duolingo ✅\n\n"
+        "⚠️ Atrasadas\n2. luz · era segunda, 28/12\n\n"
+        "📅 Hoje · terça, 29/12\n5. boleto\n\n"
+        "📅 Quinta, 31/12\n4. reunião\n6. pipeline\n\n"
+        "📝 Sem data\n3. leite\n7. backup"
+    )
+
+
+def test_sem_data_mostra_so_as_sem_data(enviar, rotina):
+    assert enviar("/semdata") == "Nenhuma tarefa sem data."
+    enviar("/habito Duolingo")
+    enviar("boleto hoje")
+    enviar("leite")
+    assert enviar("/semdata") == "📝 Sem data\n3. leite"
+    assert [t.id for t in responder("/semdata", rotina, em(28)).lista.tarefas] == [3]
+
+
+def test_habito_sem_sequencia_nao_mostra_dias(enviar):
+    enviar("/habito Claude")
+    assert enviar("/concluir 1") == "✅ 1. Claude\nvale para segunda, 28/12"
+    assert enviar("/desfazer 1") == "↩️ Desmarcado\n1. Claude · segunda, 28/12"
+
+
+def test_corrigir_sequencia(enviar):
+    enviar("/habito Duolingo com sequência")
+    assert enviar("/sequencia 1 10") == "🔥 Sequência corrigida\n1. Duolingo · 10 dias"
+    for texto in ("/sequencia 1", "/sequencia 1 x", "/sequencia"):
+        assert "Ex.: /sequencia" in enviar(texto)

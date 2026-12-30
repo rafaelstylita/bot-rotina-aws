@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS itens (
     virada       TEXT,
     data         TEXT,
     concluida_em TEXT,
-    grupo        INTEGER
+    grupo        INTEGER,
+    sequencia    INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS conclusoes (
     habito_id INTEGER NOT NULL,
@@ -33,17 +34,23 @@ class RepositorioSQLite:
         colunas = {linha["name"] for linha in self._con.execute("PRAGMA table_info(itens)")}
         if "grupo" not in colunas:  # Banco criado antes de existirem grupos.
             self._con.execute("ALTER TABLE itens ADD COLUMN grupo INTEGER")
+        if "sequencia" not in colunas:  # Antes, todo hábito contava sequência.
+            self._con.execute(
+                "ALTER TABLE itens ADD COLUMN sequencia INTEGER NOT NULL DEFAULT 1"
+            )
 
     def fechar(self) -> None:
         self._con.close()
 
-    def criar_habito(self, nome: str, virada: time) -> Habito:
+    def criar_habito(
+        self, nome: str, virada: time, conta_sequencia: bool = False
+    ) -> Habito:
         with self._con:
             cursor = self._con.execute(
-                "INSERT INTO itens (tipo, nome, virada) VALUES ('habito', ?, ?)",
-                (nome, virada.isoformat()),
+                "INSERT INTO itens (tipo, nome, virada, sequencia) VALUES ('habito', ?, ?, ?)",
+                (nome, virada.isoformat(), conta_sequencia),
             )
-        return Habito(cursor.lastrowid, nome, virada)
+        return Habito(cursor.lastrowid, nome, virada, conta_sequencia=conta_sequencia)
 
     def criar_tarefa(self, nome: str, data: date | None) -> Tarefa:
         with self._con:
@@ -83,8 +90,11 @@ class RepositorioSQLite:
             if isinstance(item, Habito):
                 self._con.execute(
                     "UPDATE itens SET tipo = 'habito', nome = ?, virada = ?, grupo = ?,"
-                    " data = NULL, concluida_em = NULL WHERE id = ?",
-                    (item.nome, item.virada.isoformat(), item.grupo, item.id),
+                    " sequencia = ?, data = NULL, concluida_em = NULL WHERE id = ?",
+                    (
+                        item.nome, item.virada.isoformat(), item.grupo,
+                        item.conta_sequencia, item.id,
+                    ),
                 )
             else:
                 self._con.execute(
@@ -125,7 +135,13 @@ def _para_texto(valor: date | datetime | None) -> str | None:
 
 def _para_item(linha: sqlite3.Row) -> Item:
     if linha["tipo"] == "habito":
-        return Habito(linha["id"], linha["nome"], time.fromisoformat(linha["virada"]), linha["grupo"])
+        return Habito(
+            linha["id"],
+            linha["nome"],
+            time.fromisoformat(linha["virada"]),
+            linha["grupo"],
+            bool(linha["sequencia"]),
+        )
     return Tarefa(
         linha["id"],
         linha["nome"],

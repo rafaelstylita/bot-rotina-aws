@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import groupby
 
 from rotina.datas import DIAS_DA_SEMANA, data_local
 from rotina.formato import negrito
@@ -24,11 +25,13 @@ Interprete = Callable[[str, Rotina, datetime], Resposta]
 _COMANDOS = f"""\
 📋 {negrito("Ver")}
 /hoje - o que falta hoje, com as atrasadas
-/todas - tudo, inclusive futuras e sem data
+/semdata - só as tarefas sem data
+/todas - hábitos, tarefas de cada dia e sem data
 
 ➕ {negrito("Criar")}
 /tarefa TEXTO - ex.: /tarefa pagar boleto sexta
 /habito NOME [HORA] - ex.: /habito AWS Builder Center 21h
+/habito NOME com sequência - conta os dias seguidos 🔥
 
 ✅ {negrito("Concluir")}
 /concluir N - conclui o item N
@@ -37,6 +40,8 @@ _COMANDOS = f"""\
 ✏️ {negrito("Mudar")}
 /editar N TEXTO - muda nome, data ou virada. Ex.: /editar 3 amanhã
 /editar N sem data - tira a data da tarefa
+/editar N com sequência - passa a contar os dias (ou sem sequência)
+/sequencia N DIAS - corrige o total de dias seguidos
 /juntar N N - dois hábitos dividem a mesma sequência
 /separar N - o hábito volta a ter sequência própria
 /apagar N - apaga o item de vez
@@ -88,6 +93,8 @@ def _executar(texto: str, rotina: Rotina, agora: datetime, ajuda: str) -> str | 
             return _mostrar_hoje(rotina.pendentes(agora), data_local(agora))
         case "/todas":
             return _mostrar_todas(rotina.todas(agora), data_local(agora))
+        case "/semdata":
+            return mostrar_sem_data(rotina, agora)
         case "/tarefa":
             return confirmar("➕ Tarefa criada", rotina.criar_tarefa(resto, agora))
         case "/habito":
@@ -101,6 +108,12 @@ def _executar(texto: str, rotina: Rotina, agora: datetime, ajuda: str) -> str | 
             return confirmar(
                 "✏️ Editado", rotina.editar(_ler_numero(numero), novo_texto, agora)
             )
+        case "/sequencia":
+            numero, _, dias = resto.partition(" ")
+            if not dias.strip().isdecimal() or len(dias.strip()) > 9:
+                raise ErroRotina("Diga o número do item e os dias. Ex.: /sequencia 3 10")
+            situacao = rotina.definir_sequencia(_ler_numero(numero), int(dias), agora)
+            return mostrar_sequencia(situacao)
         case "/juntar":
             numero, _, outro = resto.partition(" ")
             situacao = rotina.juntar(_ler_numero(numero), _ler_numero(outro.strip()), agora)
@@ -132,7 +145,26 @@ def _mostrar_hoje(lista: Lista, hoje: date) -> Resposta:
 def _mostrar_todas(lista: Lista, hoje: date) -> str:
     if not lista.habitos and not lista.tarefas:
         return "Nenhum hábito nem tarefa aberta."
-    return mostrar_lista("🗂️ Tudo", lista, hoje)
+    secoes = [("🔁 Hábitos", [_linha_habito(situacao, hoje) for situacao in lista.habitos])]
+    atrasadas = [t for t in lista.tarefas if t.data and t.data < hoje]
+    secoes.append(
+        ("⚠️ Atrasadas", [f"{t.id}. {t.nome} · era {dia_curto(t.data)}" for t in atrasadas])
+    )
+    # As tarefas já chegam em ordem de data, como o groupby precisa.
+    seguintes = [t for t in lista.tarefas if t.data and t.data >= hoje]
+    for dia, tarefas in groupby(seguintes, key=lambda tarefa: tarefa.data):
+        nome = f"Hoje · {dia_curto(dia)}" if dia == hoje else dia_curto(dia).capitalize()
+        secoes.append((f"📅 {nome}", [f"{t.id}. {t.nome}" for t in tarefas]))
+    secoes.append(("📝 Sem data", [f"{t.id}. {t.nome}" for t in lista.tarefas if not t.data]))
+    return _montar("🗂️ Tudo", secoes)
+
+
+def mostrar_sem_data(rotina: Rotina, agora: datetime) -> Resposta:
+    tarefas = [tarefa for tarefa in rotina.todas(agora).tarefas if tarefa.data is None]
+    if not tarefas:
+        return Resposta("Nenhuma tarefa sem data.")
+    linhas = "\n".join(f"{t.id}. {t.nome}" for t in tarefas)
+    return Resposta(f"{negrito('📝 Sem data')}\n{linhas}", Lista([], tarefas))
 
 
 def mostrar_dia(rotina: Rotina, dia: date, agora: datetime) -> Resposta:
@@ -144,26 +176,31 @@ def mostrar_dia(rotina: Rotina, dia: date, agora: datetime) -> Resposta:
         raise ErroRotina("Só consigo listar de hoje em diante.")
     tudo = rotina.todas(agora)
     # A sequência fica de fora: até lá ela ainda pode mudar.
-    habitos = [f"{s.habito.id}. {s.habito.nome}" for s in tudo.habitos]
+    habitos = [
+        f"{s.habito.id}. {s.habito.nome}" + (" ✅" if s.feito and s.dia == dia else "")
+        for s in tudo.habitos
+    ]
     tarefas = [f"{t.id}. {t.nome}" for t in tudo.tarefas if t.data == dia]
     titulo = f"📅 {dia_curto(dia).capitalize()}"
-    return Resposta(_montar(titulo, habitos, tarefas or ["nenhuma"]))
+    return Resposta(_montar(titulo, [("🔁 Hábitos", habitos), ("📌 Tarefas", tarefas or ["nenhuma"])]))
 
 
 def mostrar_lista(titulo: str, lista: Lista, hoje: date) -> str:
     return _montar(
         titulo,
-        [_linha_habito(situacao, hoje) for situacao in lista.habitos],
-        [_linha_tarefa(tarefa, hoje) for tarefa in lista.tarefas],
+        [
+            ("🔁 Hábitos", [_linha_habito(situacao, hoje) for situacao in lista.habitos]),
+            ("📌 Tarefas", [_linha_tarefa(tarefa, hoje) for tarefa in lista.tarefas]),
+        ],
     )
 
 
-def _montar(titulo: str, habitos: list[str], tarefas: list[str]) -> str:
+def _montar(titulo: str, secoes: list[tuple[str, list[str]]]) -> str:
+    """Junta as seções. As vazias ficam de fora."""
     linhas = [negrito(titulo)]
-    if habitos:
-        linhas += ["", negrito("🔁 Hábitos"), *habitos]
-    if tarefas:
-        linhas += ["", negrito("📌 Tarefas"), *tarefas]
+    for nome, itens in secoes:
+        if itens:
+            linhas += ["", negrito(nome), *itens]
     return "\n".join(linhas)
 
 
@@ -190,24 +227,33 @@ def _linha_tarefa(tarefa: Tarefa, hoje: date) -> str:
 def mostrar_conclusao(resultado: SituacaoHabito | Tarefa) -> str:
     if isinstance(resultado, Tarefa):
         return f"✅ {negrito(f'{resultado.id}. {resultado.nome}')}"
+    vale = f"vale para {dia_curto(resultado.dia)}"
+    if resultado.sequencia is not None:
+        vale = f"🔥 {_dias(resultado.sequencia)} · {vale}"
+    return f"✅ {negrito(f'{resultado.habito.id}. {resultado.habito.nome}')}\n{vale}"
+
+
+def mostrar_sequencia(situacao: SituacaoHabito) -> str:
     return (
-        f"✅ {negrito(f'{resultado.habito.id}. {resultado.habito.nome}')}\n"
-        f"🔥 {_dias(resultado.sequencia)} · vale para {dia_curto(resultado.dia)}"
+        f"{negrito('🔥 Sequência corrigida')}\n"
+        f"{situacao.habito.id}. {situacao.habito.nome} · {_dias(situacao.sequencia)}"
     )
 
 
 def mostrar_desfeito(resultado: SituacaoHabito | Tarefa) -> str:
     if isinstance(resultado, Tarefa):
         return confirmar("↩️ Tarefa reaberta", resultado)
-    return (
-        f"{negrito('↩️ Desmarcado')}\n{resultado.habito.id}. {resultado.habito.nome} · "
-        f"{dia_curto(resultado.dia)} · 🔥 {_dias(resultado.sequencia)}"
-    )
+    linha = f"{resultado.habito.id}. {resultado.habito.nome} · {dia_curto(resultado.dia)}"
+    if resultado.sequencia is not None:
+        linha += f" · 🔥 {_dias(resultado.sequencia)}"
+    return f"{negrito('↩️ Desmarcado')}\n{linha}"
 
 
 def confirmar(titulo: str, item: Item) -> str:
     if isinstance(item, Habito):
         detalhe = f"vira às {item.virada:%H:%M}"
+        if item.conta_sequencia:
+            detalhe += " · 🔥 conta sequência"
     else:
         detalhe = dia_curto(item.data) if item.data else "sem data"
     return f"{negrito(titulo)}\n{item.id}. {item.nome} · {detalhe}"

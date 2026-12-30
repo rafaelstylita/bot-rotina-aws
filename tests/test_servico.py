@@ -11,7 +11,7 @@ def nomes(lista):
 
 
 def test_aws_antes_e_depois_das_21h_soma_dois_dias(rotina):
-    aws = rotina.criar_habito("AWS Builder Center 21h")
+    aws = rotina.criar_habito("AWS Builder Center com sequência 21h")
     assert rotina.concluir(aws.id, em(28, 20)).sequencia == 1
     resultado = rotina.concluir(aws.id, em(28, 21, 30))
     assert (resultado.dia, resultado.sequencia) == (date(2026, 12, 29), 2)
@@ -28,14 +28,14 @@ def test_as_21h_so_o_aws_volta_a_ficar_pendente(rotina):
 
 
 def test_aws_so_perde_a_sequencia_as_21h_do_dia_seguinte(rotina):
-    aws = rotina.criar_habito("AWS 21h")
+    aws = rotina.criar_habito("AWS 21h com sequência")
     rotina.concluir(aws.id, em(28, 15))
     assert rotina.pendentes(em(29, 20, 59)).habitos[0].sequencia == 1
     assert rotina.pendentes(em(29, 21, 0)).habitos[0].sequencia == 0
 
 
 def test_concluir_habito_duas_vezes_nao_conta_duas(rotina):
-    habito = rotina.criar_habito("Duolingo")
+    habito = rotina.criar_habito("Duolingo com sequência")
     rotina.concluir(habito.id, em(28))
     with pytest.raises(ErroRotina, match="já estava feito"):
         rotina.concluir(habito.id, em(28, 23))
@@ -43,7 +43,7 @@ def test_concluir_habito_duas_vezes_nao_conta_duas(rotina):
 
 
 def test_desfazer_habito_preserva_os_dias_anteriores(rotina):
-    habito = rotina.criar_habito("Duolingo")
+    habito = rotina.criar_habito("Duolingo com sequência")
     rotina.concluir(habito.id, em(27))
     rotina.concluir(habito.id, em(28))
     resultado = rotina.desfazer(habito.id, em(28))
@@ -201,3 +201,52 @@ def test_nao_cria_item_repetido(rotina):
     rotina.concluir(1, em(28))
     rotina.criar_tarefa("comprar pão quinta", em(28))
     assert len(rotina.todas(em(28)).tarefas) == 2
+
+
+def test_so_conta_sequencia_quem_pediu(rotina, repo):
+    sem, com = rotina.criar_habito("Claude"), rotina.criar_habito("Duolingo com sequência")
+    assert (sem.nome, com.nome) == ("Claude", "Duolingo")
+    for habito in (sem, com):
+        rotina.concluir(habito.id, em(27))
+    assert [s.sequencia for s in rotina.todas(em(28)).habitos] == [None, 1]
+    # Ligar depois aproveita os dias já feitos, e renomear não desliga.
+    rotina.editar(sem.id, "com sequência", em(28))
+    rotina.editar(com.id, "sem sequencia", em(28))
+    rotina.editar(sem.id, "Inglês", em(28))
+    assert [s.sequencia for s in rotina.todas(em(28)).habitos] == [1, None]
+    tarefa = rotina.criar_tarefa("leite", em(28))
+    with pytest.raises(ErroRotina, match="Só hábitos"):
+        rotina.alterar(tarefa.id, sequencia=True)
+
+
+def test_definir_sequencia_aumenta_e_diminui_sem_mudar_o_dia_atual(rotina):
+    habito = rotina.criar_habito("AWS 21h com sequência")
+    for dias in (3, 0, 5, 2):
+        situacao = rotina.definir_sequencia(habito.id, dias, em(28))
+        assert (situacao.sequencia, situacao.feito) == (dias, False)
+    rotina.concluir(habito.id, em(28))
+    for dias in (1, 4, 2):
+        situacao = rotina.definir_sequencia(habito.id, dias, em(28))
+        assert (situacao.sequencia, situacao.feito) == (dias, True)
+    for dias in (0, -1, 1001):
+        with pytest.raises(ErroRotina):
+            rotina.definir_sequencia(habito.id, dias, em(28))
+
+
+def test_definir_sequencia_de_habitos_juntos(rotina):
+    a, b = rotina.criar_habito("a"), rotina.criar_habito("b")
+    rotina.juntar(a.id, b.id, em(28))
+    rotina.definir_sequencia(a.id, 5, em(28))
+    rotina.concluir(b.id, em(28))
+    assert rotina.definir_sequencia(a.id, 3, em(28)).sequencia == 3
+    assert [(s.sequencia, s.feito) for s in rotina.todas(em(28)).habitos] == [(3, False), (3, True)]
+
+
+def test_concluir_sem_somar(rotina):
+    habito = rotina.criar_habito("AWS com sequência 21h")
+    rotina.definir_sequencia(habito.id, 3, em(28))
+    situacao = rotina.concluir_sem_somar(habito.id, em(28))
+    assert (situacao.sequencia, situacao.feito) == (3, True)
+    with pytest.raises(ErroRotina, match="/sequencia 1"):
+        rotina.concluir_sem_somar(habito.id, em(28))
+    assert rotina.todas(em(28)).habitos[0].sequencia == 3

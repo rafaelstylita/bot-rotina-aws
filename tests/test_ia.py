@@ -150,3 +150,72 @@ def test_troca_de_tipo_so_um_item_por_vez(pedir, rotina, repo):
     resposta = pedir(("virar_tarefa", {"numero": 1}), ("virar_tarefa", {"numero": 2}))[0]
     assert "De qual item" in resposta
     assert repo.listar_habitos() == habitos
+
+
+@pytest.mark.parametrize(
+    "texto, tem_data",
+    [("testar backup", False), ("testar backup hoje", True), ("backup dia 28", True)],
+)
+def test_nao_aceita_hoje_que_a_pessoa_nao_disse(pedir, repo, texto, tem_data):
+    pedir(("criar_tarefa", {"nome": "testar backup", "data": "2026-12-28"}), texto=texto)
+    assert (repo.listar_tarefas_abertas()[0].data is not None) == tem_data
+
+
+def test_sequencia_so_com_a_palavra_no_texto(pedir, repo):
+    acao = {"sequencia": True}
+    pedir(("criar_habito", {"nome": "a", **acao}), texto="hábito a")
+    pedir(("criar_habito", {"nome": "b"}), texto="hábito b com sequencia")
+    pedir(("criar_habito", {"nome": "c", "sequencia": False}), texto="hábito c sem sequência")
+    pedir(("editar", {"numero": 3, **acao}), texto="coloca sequência no c")
+    assert [h.conta_sequencia for h in repo.listar_habitos()] == [False, True, True]
+
+
+def test_lista_sem_data_e_nao_entendi(pedir, rotina):
+    rotina.criar_tarefa("leite", em(28))
+    rotina.criar_tarefa("boleto hoje", em(28))
+    assert pedir(("listar_sem_data", {}))[0] == "📝 Sem data\n1. leite"
+    assert "Não entendi" in pedir(("nao_entendi", {}))[0]
+
+
+def test_afazer_parecido_nao_conclui_o_que_ja_existe(pedir, rotina, repo):
+    rotina.criar_tarefa("backup do site", em(28))
+    pedir(("concluir", {"numero": 1}), texto="testar backup")
+    assert [t.nome for t in repo.listar_tarefas_abertas()] == [
+        "backup do site", "testar backup",
+    ]
+    pedir(("concluir", {"numero": 1}), texto="concluir o backup do site")
+    pedir(("concluir", {"numero": 2}), texto="fiz o teste do backup")
+    assert repo.listar_tarefas_abertas() == []
+
+
+def test_dia_seguinte_mostra_o_habito_ja_feito(rotina):
+    rotina.criar_habito("AWS 21h")
+    rotina.criar_habito("Duolingo")
+    for numero in (1, 2):
+        rotina.concluir(numero, em(28, 22))
+    amanha, depois = (
+        InterpreteBedrock(BedrockFalso(("listar_dia", {"data": dia})), "m")(
+            "liste", rotina, em(28, 22)
+        ).texto
+        for dia in ("2026-12-29", "2026-12-30")
+    )
+    assert "1. AWS ✅\n2. Duolingo\n" in amanha
+    assert "✅" not in depois
+
+
+def test_numero_citado_vale_mais_que_a_escolha_da_ia(pedir, rotina, repo):
+    rotina.criar_habito("AWS com sequência")
+    rotina.criar_tarefa("pipeline amanhã", em(28))
+    texto = "1 ja feito pro dia 29/12, marque e nao adicione na sequencia"
+    assert "não mudei nada" in pedir(("concluir", {"numero": 2}), texto=texto)[0]
+    assert len(repo.listar_tarefas_abertas()) == 1
+    rotina.definir_sequencia(1, 3, em(28))
+    assert "🔥 3 dias" in pedir(("concluir", {"numero": 1, "sem_somar": True}), texto=texto)[0]
+    pedir(("editar", {"numero": 2, "data": "2026-12-31"}), texto="pipeline dia 1 às 21h, 1/1")
+    assert repo.buscar(2).data == date(2026, 12, 31)
+
+
+def test_ia_corrige_a_sequencia(pedir, rotina):
+    rotina.criar_habito("Duolingo")
+    acao = ("definir_sequencia", {"numero": 1, "dias": 5})
+    assert "Duolingo · 5 dias" in pedir(acao, texto="a sequência do duolingo é 5")[0]

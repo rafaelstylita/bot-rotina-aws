@@ -24,6 +24,11 @@ _DATA_NO_FIM = re.compile(
     rf"(?:^|[\s,]+)(?:(?:na|no|de|para|pra|at[ée])\s+)?{_DATA}[.!]?$", re.IGNORECASE
 )
 _DATA_NO_COMECO = re.compile(rf"^(?:(?:na|no)\s+)?{_DATA}[\s,:]+", re.IGNORECASE)
+# "com sequência" sai de qualquer lugar; a palavra sozinha, só do fim ou antes do horário.
+_SEQUENCIA = re.compile(
+    r"[\s,]*\b(?:(?P<sem>sem)|com)\s+(?:a\s+)?sequ[êe]ncia\b|[\s,]*\bsequ[êe]ncia(?=$|\s+\d)",
+    re.IGNORECASE,
+)
 _HORARIO_NO_FIM = re.compile(
     r"(?:^|\s+)(?:[àa]s\s+)?(?P<hora>\d{1,2})(?:h(?P<min1>\d{2})?|:(?P<min2>\d{2}))$",
     re.IGNORECASE,
@@ -87,6 +92,16 @@ def extrair_virada(texto: str) -> tuple[str, time | None]:
     if hora > 23 or minuto > 59:
         raise ErroRotina("Horário inválido. Use algo entre 0h e 23h59.")
     return texto[: achado.start()], time(hora, minuto)
+
+
+def extrair_sequencia(texto: str) -> tuple[str, bool | None]:
+    """Separa "com sequência" ou "sem sequência" do texto. None se não disser nada."""
+    texto = limpar(texto)
+    achado = _SEQUENCIA.search(texto)
+    if achado is None:
+        return texto, None
+    resto = texto[: achado.start()] + texto[achado.end() :]
+    return limpar(resto), achado["sem"] is None
 
 
 def _resolver_data(palavra: str, hoje: date) -> date:

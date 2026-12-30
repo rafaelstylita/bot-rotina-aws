@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timezone
 
 import pytest
 
+from rotina import datas
 from rotina.datas import calcular_sequencia, dia_do_habito, extrair_data, extrair_virada
 from rotina.modelos import ErroRotina
 from tests.apoio import em
@@ -141,3 +142,19 @@ def test_extrair_virada(texto, esperado):
 def test_virada_invalida(texto):
     with pytest.raises(ErroRotina):
         extrair_virada(texto)
+
+
+@pytest.mark.parametrize(
+    "texto, esperado",
+    [
+        ("Duolingo com sequência", ("Duolingo", True)),
+        ("Duolingo com sequencia 21h", ("Duolingo 21h", True)),
+        ("AWS sequência 21h", ("AWS 21h", True)),
+        ("Duolingo, sem sequência", ("Duolingo", False)),
+        ("com sequência", ("", True)),
+        ("Duolingo", ("Duolingo", None)),
+        ("treinar sequência de flexões", ("treinar sequência de flexões", None)),
+    ],
+)
+def test_extrair_sequencia(texto, esperado):
+    assert datas.extrair_sequencia(texto) == esperado

@@ -22,8 +22,12 @@ class RepositorioDynamoDB:
         """Recebe a tabela: boto3.resource("dynamodb").Table(nome)."""
         self._tabela = tabela
 
-    def criar_habito(self, nome: str, virada: time) -> Habito:
-        habito = Habito(self._proximo_numero(), nome, virada)
+    def criar_habito(
+        self, nome: str, virada: time, conta_sequencia: bool = False
+    ) -> Habito:
+        habito = Habito(
+            self._proximo_numero(), nome, virada, conta_sequencia=conta_sequencia
+        )
         self._tabela.put_item(Item=_para_registro(habito))
         return habito
 
@@ -138,6 +142,8 @@ def _para_registro(item: Item) -> dict:
         registro |= {"tipo": "habito", "virada": item.virada.isoformat()}
         if item.grupo:
             registro["grupo"] = item.grupo
+        if item.conta_sequencia:
+            registro["sequencia"] = True
         return registro
     registro["tipo"] = "tarefa"
     if item.data:
@@ -151,7 +157,13 @@ def _para_item(registro: dict) -> Item:
     item_id, nome = int(registro["sk"]), registro["nome"]
     if registro["tipo"] == "habito":
         grupo = int(registro["grupo"]) if "grupo" in registro else None
-        return Habito(item_id, nome, time.fromisoformat(registro["virada"]), grupo)
+        return Habito(
+            item_id,
+            nome,
+            time.fromisoformat(registro["virada"]),
+            grupo,
+            registro.get("sequencia", False),
+        )
     data, concluida_em = registro.get("data"), registro.get("concluida_em")
     return Tarefa(
         item_id,

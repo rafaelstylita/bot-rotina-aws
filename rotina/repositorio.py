@@ -11,7 +11,9 @@ from rotina.modelos import Habito, Item, Tarefa
 
 
 class Repositorio(Protocol):
-    def criar_habito(self, nome: str, virada: time) -> Habito: ...
+    def criar_habito(
+        self, nome: str, virada: time, conta_sequencia: bool = False
+    ) -> Habito: ...
 
     def criar_tarefa(self, nome: str, data: date | None) -> Tarefa: ...
 
